@@ -79,7 +79,17 @@ Four ideas, each in a few classes. Start reading at
    approve up to $10,000 after the deductible, the supervisor above it. Bob's approval of CLM-2026-0005 ($37,500) is
    refused; alice's is recorded.
 
-The generated entity pages: adjusters and supervisors read them, only supervisors change them, and `admin` and `user` get none of them.
+Who reaches what:
+
+- **Adjusters** reach the claim list and the claim page, the chat, the timeline and the approval, each only for the
+  claims assigned to them. They approve up to $10,000 after the deductible.
+- **Supervisors** reach every claim, and also the generated entity pages and their REST resources: policyholders,
+  policies, coverages, claims, evidence, notes and conversations. Only supervisors change them.
+- **`admin` and `user`** reach no claim and no entity resource.
+
+Adjusters cannot use the generated resources for evidence, notes, conversations, policies, coverages or
+policyholders. Those resources are not checked per claim, so an adjuster could otherwise read another adjuster's
+claim through them. The entity menu still lists them; the server refuses them to an adjuster (403).
 
 Settings, under `claims-desk.agent` in `application.yml`: `command` (the agent CLI and its arguments, by default
 `npx -y @agentclientprotocol/claude-agent-acp@0.110.0`), `setting-sources` (none, so the operator's own Claude Code

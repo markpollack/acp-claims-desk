@@ -27,12 +27,11 @@ import tech.jhipster.config.JHipsterProperties;
 @EnableMethodSecurity(securedEnabled = true)
 public class SecurityConfiguration {
 
-    /** The claims desk's generated REST resources. */
-    private static final String[] CLAIMS_DATA = {
+    /** The generated REST resources that are not checked per claim, so only supervisors reach them. */
+    private static final String[] SUPERVISOR_DATA = {
         "/api/policy-holders/**",
         "/api/policies/**",
         "/api/coverages/**",
-        "/api/claims/**",
         "/api/evidences/**",
         "/api/claim-notes/**",
         "/api/conversations/**",
@@ -84,9 +83,11 @@ public class SecurityConfiguration {
                     .requestMatchers("/api/admin/**").hasAuthority(AuthoritiesConstants.ADMIN)
                     // The claims desk: chat, approval and timeline for adjusters and supervisors, who are then checked per claim
                     .requestMatchers("/api/claims/*/conversation/**", "/api/claims/*/approval", "/api/claims/*/timeline").hasAnyAuthority(AuthoritiesConstants.ADJUSTER, AuthoritiesConstants.SUPERVISOR)
-                    // The generated entity pages: adjusters and supervisors read, only supervisors write; admin and user get none
-                    .requestMatchers(HttpMethod.GET, CLAIMS_DATA).hasAnyAuthority(AuthoritiesConstants.ADJUSTER, AuthoritiesConstants.SUPERVISOR)
-                    .requestMatchers(CLAIMS_DATA).hasAuthority(AuthoritiesConstants.SUPERVISOR)
+                    // The claim list and page: adjusters and supervisors read, checked per claim; only supervisors write
+                    .requestMatchers(HttpMethod.GET, "/api/claims/**").hasAnyAuthority(AuthoritiesConstants.ADJUSTER, AuthoritiesConstants.SUPERVISOR)
+                    .requestMatchers("/api/claims/**").hasAuthority(AuthoritiesConstants.SUPERVISOR)
+                    // The other generated entity resources: supervisors only; adjusters, admin and user get none
+                    .requestMatchers(SUPERVISOR_DATA).hasAuthority(AuthoritiesConstants.SUPERVISOR)
                     .requestMatchers("/api/**").authenticated()
                     .requestMatchers("/v3/api-docs/**").hasAuthority(AuthoritiesConstants.ADMIN)
                     .requestMatchers("/management/health").permitAll()

@@ -13,10 +13,12 @@ import com.example.claimsdesk.IntegrationTest;
 import com.example.claimsdesk.domain.Claim;
 import com.example.claimsdesk.domain.ClaimNote;
 import com.example.claimsdesk.domain.Conversation;
+import com.example.claimsdesk.domain.Evidence;
 import com.example.claimsdesk.domain.Policy;
 import com.example.claimsdesk.domain.PolicyHolder;
 import com.example.claimsdesk.domain.User;
 import com.example.claimsdesk.domain.enumeration.ClaimStatus;
+import com.example.claimsdesk.domain.enumeration.EvidenceKind;
 import com.example.claimsdesk.domain.enumeration.NoteKind;
 import com.example.claimsdesk.domain.enumeration.Peril;
 import com.example.claimsdesk.domain.enumeration.PolicyStatus;
@@ -27,6 +29,7 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -70,6 +73,7 @@ class PeopleAndPermissionsIT {
     private Claim water;
     private Claim laundry;
     private Claim fire;
+    private Evidence laundryInvoice;
 
     @BeforeEach
     void sampleClaims() {
@@ -81,6 +85,12 @@ class PeopleAndPermissionsIT {
             water = claim("CLM-2026-0001", policy("HG-204871", "Priya Raman"), Peril.WATER, "6705.00", bob);
             laundry = claim("CLM-2026-0002", policy("HG-311502", "Tom Okafor"), Peril.WATER, "4200.00", doug);
             fire = claim("CLM-2026-0005", policy("HG-402117", "Grace Lin"), Peril.FIRE, "38500.00", bob);
+            laundryInvoice = new Evidence()
+                .kind(EvidenceKind.INVOICE)
+                .fileName("invoice.md")
+                .uploadedAt(Instant.parse("2026-10-27T09:00:00Z"))
+                .claim(laundry);
+            em.persist(laundryInvoice);
         });
     }
 
@@ -97,6 +107,7 @@ class PeopleAndPermissionsIT {
         }
         tx.executeWithoutResult(status -> {
             query("select n from ClaimNote n where n.claim.claimNumber in :keys", ClaimNote.class, CLAIMS).forEach(em::remove);
+            query("select e from Evidence e where e.claim.claimNumber in :keys", Evidence.class, CLAIMS).forEach(em::remove);
             query("select c from Conversation c where c.claim.claimNumber in :keys", Conversation.class, CLAIMS).forEach(em::remove);
             query("select c from Claim c where c.claimNumber in :keys", Claim.class, CLAIMS).forEach(em::remove);
             query("select p from Policy p where p.policyNumber in :keys", Policy.class, POLICIES).forEach(policy -> {
@@ -128,6 +139,13 @@ class PeopleAndPermissionsIT {
         mvc.perform(post(chat(fire, "/messages")).with(bob()).contentType(MediaType.APPLICATION_JSON).content(text("Hi"))).andExpect(
             status().isNotFound()
         );
+    }
+
+    @Test
+    void bobCannotReadDougsEvidenceThroughTheGeneratedApi() throws Exception {
+        mvc.perform(get("/api/evidences/" + laundryInvoice.getId()).with(bob())).andExpect(status().isForbidden());
+        mvc.perform(get("/api/evidences").with(bob())).andExpect(status().isForbidden());
+        mvc.perform(get("/api/evidences/" + laundryInvoice.getId()).with(alice())).andExpect(status().isOk());
     }
 
     // 2. Bob and alice share a conversation, each message with its own identity.
