@@ -78,9 +78,9 @@ no MCP.
   Writing asks permission, and the adjuster answers yes or no in the UI (the permission round trip). The accepted draft
   joins the claim's timeline as a ClaimNote. For CLM-2026-0005, the approval goes to alice.
 
-## Notes for review
+## Departures from the plan
 
-These depart from the first cut in the plan:
+The Owner reviewed and accepted the domain on 2026-11-23, with these departures from the first cut in the plan:
 
 - `Coverage.covered` is dropped. A peril with a Coverage row is covered, and a peril without one is not.
 - `Coverage.limit` is named `coverageLimit`, and `ClaimNote.text` is named `body`, to avoid SQL keywords.
