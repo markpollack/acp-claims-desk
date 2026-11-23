@@ -3,6 +3,7 @@ package com.example.claimsdesk.web.rest;
 import com.example.claimsdesk.agent.Actor;
 import com.example.claimsdesk.domain.Claim;
 import com.example.claimsdesk.repository.ClaimRepository;
+import com.example.claimsdesk.security.Actors;
 import com.example.claimsdesk.security.ClaimAccess;
 import com.example.claimsdesk.service.ClaimService;
 import com.example.claimsdesk.web.rest.errors.BadRequestAlertException;
@@ -146,7 +147,7 @@ public class ClaimResource {
         Authentication authentication
     ) {
         LOG.debug("REST request to get all Claims");
-        Actor actor = Actor.of(authentication);
+        Actor actor = Actors.of(authentication);
         return claimService
             .findAllWithEagerRelationships()
             .stream()
@@ -163,7 +164,7 @@ public class ClaimResource {
     @GetMapping("/{id}")
     public ResponseEntity<Claim> getClaim(@PathVariable("id") Long id, Authentication authentication) {
         LOG.debug("REST request to get Claim : {}", id);
-        return ResponseEntity.ok(claimAccess.claim(id, Actor.of(authentication)));
+        return ResponseEntity.ok(claimAccess.claim(id, Actors.of(authentication)));
     }
 
     /**

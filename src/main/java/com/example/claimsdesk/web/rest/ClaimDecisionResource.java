@@ -1,8 +1,8 @@
 package com.example.claimsdesk.web.rest;
 
-import com.example.claimsdesk.agent.Actor;
 import com.example.claimsdesk.domain.Claim;
 import com.example.claimsdesk.domain.ClaimNote;
+import com.example.claimsdesk.security.Actors;
 import com.example.claimsdesk.service.ClaimDecisionService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -33,12 +33,12 @@ public class ClaimDecisionResource {
 
     @PostMapping("/approval")
     public Claim approve(@PathVariable Long claimId, @Valid @RequestBody Approval approval, Authentication authentication) {
-        return decisions.approve(claimId, approval.amount(), Actor.of(authentication));
+        return decisions.approve(claimId, approval.amount(), Actors.of(authentication));
     }
 
     @GetMapping("/timeline")
     public List<ClaimNote> timeline(@PathVariable Long claimId, Authentication authentication) {
-        return decisions.timeline(claimId, Actor.of(authentication));
+        return decisions.timeline(claimId, Actors.of(authentication));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

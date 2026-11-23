@@ -1,6 +1,6 @@
 package com.example.claimsdesk.web.rest;
 
-import com.example.claimsdesk.agent.Actor;
+import com.example.claimsdesk.security.Actors;
 import com.example.claimsdesk.security.ClaimAccess.NoSuchClaimException;
 import com.example.claimsdesk.service.ChatService;
 import com.example.claimsdesk.service.ChatService.NoConversationException;
@@ -45,18 +45,18 @@ public class ClaimChatResource {
 
     @PostMapping
     public Map<String, Object> open(@PathVariable Long claimId, Authentication authentication) {
-        var conversation = chatService.open(claimId, Actor.of(authentication));
+        var conversation = chatService.open(claimId, Actors.of(authentication));
         return Map.of("conversationId", conversation.conversationId());
     }
 
     @GetMapping(path = "/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter events(@PathVariable Long claimId, Authentication authentication) {
-        return chatService.stream(claimId, Actor.of(authentication));
+        return chatService.stream(claimId, Actors.of(authentication));
     }
 
     @PostMapping("/messages")
     public ResponseEntity<Void> send(@PathVariable Long claimId, @Valid @RequestBody NewMessage message, Authentication authentication) {
-        chatService.send(claimId, Actor.of(authentication), message.text());
+        chatService.send(claimId, Actors.of(authentication), message.text());
         return ResponseEntity.accepted().build();
     }
 
@@ -67,13 +67,13 @@ public class ClaimChatResource {
         @Valid @RequestBody Answer answer,
         Authentication authentication
     ) {
-        chatService.answer(claimId, requestId, answer.allow(), Actor.of(authentication));
+        chatService.answer(claimId, requestId, answer.allow(), Actors.of(authentication));
         return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping
     public ResponseEntity<Void> close(@PathVariable Long claimId, Authentication authentication) {
-        chatService.close(claimId, Actor.of(authentication));
+        chatService.close(claimId, Actors.of(authentication));
         return ResponseEntity.noContent().build();
     }
 

@@ -1,22 +1,20 @@
 package com.example.claimsdesk.agent;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
 
 /**
- * The person acting: their login and roles. The application always takes it from the server's authenticated
- * principal; nothing the browser sends becomes the actor.
+ * The person acting: their login and roles ({@code ROLE_ADJUSTER}, {@code ROLE_SUPERVISOR}). Each application builds
+ * it from its own server's authenticated principal; nothing the browser sends becomes the actor.
  */
 public record Actor(String login, List<String> authorities) {
-    public static Actor of(Authentication authentication) {
+    /** The actor with the principal's {@code ROLE_*} authorities only, sorted. */
+    public static Actor of(String login, Collection<String> authorities) {
         return new Actor(
-            authentication.getName(),
-            authentication
-                .getAuthorities()
+            login,
+            authorities
                 .stream()
-                .map(GrantedAuthority::getAuthority)
                 .filter(a -> a.startsWith("ROLE_"))
                 .sorted()
                 .toList()

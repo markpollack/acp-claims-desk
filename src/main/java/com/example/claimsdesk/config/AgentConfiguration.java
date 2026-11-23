@@ -9,9 +9,10 @@ import com.example.claimsdesk.agent.ClaimsAgent;
 import com.example.claimsdesk.agent.ClaimsAgentProperties;
 import com.example.claimsdesk.service.ChatEvents;
 import com.example.claimsdesk.service.PermissionDesk;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 
 /**
  * ACP inside the application: the {@link ClaimsAgent} served on one side of an in-process transport pair, and the
@@ -20,8 +21,13 @@ import org.springframework.context.annotation.Configuration;
  * the SDK's test artifact; see GAPS.md.
  */
 @Configuration
-@EnableConfigurationProperties(ClaimsAgentProperties.class)
 public class AgentConfiguration {
+
+    /** The agent's settings, a plain record shared with the other apps, bound from {@code claims-desk.agent.*}. */
+    @Bean
+    public ClaimsAgentProperties claimsAgentProperties(Environment environment) {
+        return Binder.get(environment).bindOrCreate("claims-desk.agent", ClaimsAgentProperties.class);
+    }
 
     @Bean
     public ClaimsAgent claimsAgent(ClaimsAgentProperties properties) {

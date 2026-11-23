@@ -11,10 +11,11 @@ an adjuster's desk where chat with an agent is central.
 
 It starts as a Spring Boot app generated with JHipster, then ports to Quarkus and Micronaut.
 
-Status: step 4 of 4, the Spring Boot app. The domain is in [`domain/`](domain/README.md) and [`claims.jdl`](claims.jdl);
-the application in `src/` is what JHipster 9.4.0 generated from it, with the sample claims and people loaded as dev
-data, a chat with the agent on each claim's page, and people and permissions. The gaps the app explores are in
-[`GAPS.md`](GAPS.md).
+Status: step 5, the Spring Boot app and its thin Quarkus and Micronaut ports. The domain is in
+[`domain/`](domain/README.md) and [`claims.jdl`](claims.jdl); the application in `src/` is what JHipster 9.4.0
+generated from it, with the sample claims and people loaded as dev data, a chat with the agent on each claim's page,
+and people and permissions. The agent class is in [`claims-agent/`](claims-agent), shared with the two ports in
+[`quarkus/`](quarkus) and [`micronaut/`](micronaut). The gaps the app explores are in [`GAPS.md`](GAPS.md).
 
 ## Run it
 
@@ -24,6 +25,7 @@ the `PATH` for its ACP adapter; the build's own Node 24 will do.
 ```bash
 PATH=$PWD/target/node:$PATH ./mvnw   # dev profile, H2 on disk under target/h2db, http://localhost:8080
 ./mvnw verify                        # the backend tests; a fake agent CLI stands in for Claude Code
+                                     # (the Quarkus and Micronaut ports build on their own; see below)
 ./npmw test                          # the React client tests
 ```
 
@@ -47,7 +49,7 @@ browser --REST + server-sent events--> ClaimChatResource --> ChatService
   `POST .../permissions/{requestId}` answers a permission request; `DELETE ...` ends the conversation and stops Claude
   Code. The browser reads the stream with `fetch`, so it carries the same `Authorization: Bearer` header as every other
   call; the token never goes in a URL.
-- [`ClaimsAgent`](src/main/java/com/example/claimsdesk/agent/ClaimsAgent.java) is the agent class. `@NewSession`
+- [`ClaimsAgent`](claims-agent/src/main/java/com/example/claimsdesk/agent/ClaimsAgent.java) is the agent class. `@NewSession`
   copies the policy wording, the policy's schedule and that claim's files from `domain/` into a new working directory
   under `target/conversations/` and starts one Claude Code session there; `@Prompt` forwards each prompt and streams
   Claude Code's updates back; `@CloseSession` and application shutdown stop the CLI.
@@ -63,10 +65,10 @@ Four ideas, each in a few classes. Start reading at
    chat, the timeline and the approval all ask it. Bob sees CLM-2026-0001, 0003 and 0005; doug sees 0002 and 0004.
 2. **Bob and alice share a conversation, each message with its own sender.** One conversation per claim; alice joins
    bob's by opening the panel. Messages queue, one turn at a time. The person acting,
-   [`Actor`](src/main/java/com/example/claimsdesk/agent/Actor.java), is taken from the server's authenticated
+   [`Actor`](claims-agent/src/main/java/com/example/claimsdesk/agent/Actor.java), is taken from the server's authenticated
    principal and travels in `_meta` (`claimsdesk.actor`) on every prompt. In the agent class, a handler that declares an
    `Actor` parameter gets the sender of the request it is handling
-   ([`ActorResolver`](src/main/java/com/example/claimsdesk/agent/ActorResolver.java), an SDK argument resolver).
+   ([`ActorResolver`](claims-agent/src/main/java/com/example/claimsdesk/agent/ActorResolver.java), an SDK argument resolver).
 3. **A permission request reaches the UI.** Claude Code asks over ACP; the agent class adds the turn's sender and
    passes the request up; [`PermissionDesk`](src/main/java/com/example/claimsdesk/service/PermissionDesk.java) shows it
    in the conversation. The only request anyone can allow is the Write of `decision-draft.md` in the conversation's
@@ -95,6 +97,38 @@ Settings, under `claims-desk.agent` in `application.yml`: `command` (the agent C
 `npx -y @agentclientprotocol/claude-agent-acp@0.110.0`), `setting-sources` (none, so the operator's own Claude Code
 settings do not apply), `permission-mode` (`default`), `work-root`, `domain-dir`, `turn-timeout`, `permission-timeout`
 and `adjuster-limit` (10000).
+
+## Quarkus and Micronaut
+
+Two thin apps serve the same agent class behind the same chat endpoints, at PetClinic scale: no database, no claim
+pages, no React client, no permission answers. Each is its own Maven build.
+
+```bash
+(cd quarkus && ../mvnw verify && java -jar target/quarkus-app/quarkus-run.jar)   # http://localhost:8091
+(cd micronaut && ../mvnw verify && java -jar target/claimsdesk-micronaut.jar)      # http://localhost:8092
+```
+
+Run each from its own directory (it reads `../domain`). Sign in with HTTP Basic as bob, doug or alice (password
+`password`); the claims are the five sample claims by the same ids, `1` to `5`, assigned as in the Spring Boot app.
+
+```bash
+C=http://localhost:8091/api/claims/1/conversation
+curl -u bob:password -X POST $C                  # open CLM-2026-0001's conversation
+curl -u bob:password -N $C/events &              # its server-sent events
+curl -u bob:password -H 'Content-Type: application/json' -d '{"text":"Is this covered?"}' $C/messages
+curl -u bob:password -X DELETE $C                # end it, and stop Claude Code
+```
+
+- **Shared** ([`claims-agent/`](claims-agent), compiled into each of the three apps): `ClaimsAgent` (`@AcpAgent`),
+  `ClaudeCode`, `WorkingDirectory`, `ClaimsMeta`, `ActorResolver`, the plain `Actor` and `ClaimsAgentProperties`
+  records, and the test's `FakeAgentCli`. Nothing in it depends on a framework.
+- **In each app:** authentication (Spring Security and JWT; Quarkus's embedded users; a Micronaut authentication
+  provider), turning its principal into an `Actor`, reading `claims-desk.agent.*` into `ClaimsAgentProperties`, the
+  in-process transport pair and client, and the chat endpoints. The Spring Boot app serves `ClaimsAgent` with
+  `AcpAgentSupport` itself; the ports use the SDK's `acp-quarkus` and `acp-micronaut`, which find the `@AcpAgent`
+  bean, add the `ActorResolver` bean and serve it on the application's `AcpAgentTransport` bean instead of stdio.
+- **The ports refuse every permission request** in the server and show it in the stream as `permission`
+  `refused`. The claims each person may chat about are a static map (`Claims`).
 
 ## Limitations
 

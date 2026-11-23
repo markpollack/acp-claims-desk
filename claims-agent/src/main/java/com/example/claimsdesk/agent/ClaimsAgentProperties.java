@@ -4,10 +4,10 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
-import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * Settings for the agent and the agent CLI it drives ({@code claims-desk.agent.*}).
+ * Settings for the agent and the agent CLI it drives. A plain record: each application builds it from its own
+ * configuration, under {@code claims-desk.agent.*}.
  *
  * @param command the agent CLI that speaks ACP over stdio, with its arguments
  * @param settingSources the Claude Code setting sources the adapter loads ({@code user}, {@code project},
@@ -23,7 +23,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param adjusterLimit the most an adjuster may approve, after the deductible; the agent is told it, and the
  *        approval endpoint enforces it
  */
-@ConfigurationProperties("claims-desk.agent")
 public record ClaimsAgentProperties(
     List<String> command,
     List<String> settingSources,
