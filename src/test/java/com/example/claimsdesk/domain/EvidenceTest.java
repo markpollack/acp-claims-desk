@@ -1,0 +1,37 @@
+package com.example.claimsdesk.domain;
+
+import static com.example.claimsdesk.domain.ClaimTestSamples.*;
+import static com.example.claimsdesk.domain.EvidenceTestSamples.*;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.example.claimsdesk.web.rest.TestUtil;
+import org.junit.jupiter.api.Test;
+
+class EvidenceTest {
+
+    @Test
+    void equalsVerifier() throws Exception {
+        TestUtil.equalsVerifier(Evidence.class);
+        Evidence evidence1 = getEvidenceSample1();
+        Evidence evidence2 = new Evidence();
+        assertThat(evidence1).isNotEqualTo(evidence2);
+
+        evidence2.setId(evidence1.getId());
+        assertThat(evidence1).isEqualTo(evidence2);
+
+        evidence2 = getEvidenceSample2();
+        assertThat(evidence1).isNotEqualTo(evidence2);
+    }
+
+    @Test
+    void claimTest() {
+        Evidence evidence = getEvidenceRandomSampleGenerator();
+        Claim claimBack = getClaimRandomSampleGenerator();
+
+        evidence.setClaim(claimBack);
+        assertThat(evidence.getClaim()).isEqualTo(claimBack);
+
+        evidence.claim(null);
+        assertThat(evidence.getClaim()).isNull();
+    }
+}

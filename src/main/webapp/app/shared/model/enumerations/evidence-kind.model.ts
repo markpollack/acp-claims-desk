@@ -1,0 +1,13 @@
+export enum EvidenceKind {
+  INTAKE_NOTE = 'INTAKE_NOTE',
+
+  STATEMENT = 'STATEMENT',
+
+  REPORT = 'REPORT',
+
+  PHOTO = 'PHOTO',
+
+  INVOICE = 'INVOICE',
+
+  ESTIMATE = 'ESTIMATE',
+}

@@ -1,0 +1,9 @@
+export enum NoteKind {
+  NOTE = 'NOTE',
+
+  AGENT_SUMMARY = 'AGENT_SUMMARY',
+
+  DECISION = 'DECISION',
+
+  INFO_REQUEST = 'INFO_REQUEST',
+}

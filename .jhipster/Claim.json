@@ -1,0 +1,96 @@
+{
+  "annotations": {
+    "changelogDate": "20231210154619"
+  },
+  "applications": ["claimsdesk"],
+  "documentation": "The case being worked.",
+  "fields": [
+    {
+      "fieldName": "claimNumber",
+      "fieldType": "String",
+      "fieldValidateRules": ["required", "unique"]
+    },
+    {
+      "fieldName": "status",
+      "fieldType": "ClaimStatus",
+      "fieldValidateRules": ["required"],
+      "fieldValues": "SUBMITTED,IN_REVIEW,NEEDS_INFO,APPROVED,DENIED,PAID"
+    },
+    {
+      "fieldName": "peril",
+      "fieldType": "Peril",
+      "fieldValidateRules": ["required"],
+      "fieldValues": "WATER,FIRE,STORM,THEFT"
+    },
+    {
+      "fieldName": "lossDate",
+      "fieldType": "LocalDate",
+      "fieldValidateRules": ["required"]
+    },
+    {
+      "fieldName": "reportedDate",
+      "fieldType": "LocalDate",
+      "fieldValidateRules": ["required"]
+    },
+    {
+      "fieldName": "description",
+      "fieldType": "TextBlob",
+      "fieldValidateRules": ["required"]
+    },
+    {
+      "fieldName": "amountClaimed",
+      "fieldType": "BigDecimal",
+      "fieldValidateRules": ["required", "min"],
+      "fieldValidateRulesMin": "0"
+    },
+    {
+      "fieldName": "amountApproved",
+      "fieldType": "BigDecimal",
+      "fieldValidateRules": ["min"],
+      "fieldValidateRulesMin": "0"
+    }
+  ],
+  "name": "Claim",
+  "relationships": [
+    {
+      "otherEntityName": "evidence",
+      "otherEntityRelationshipName": "claim",
+      "relationshipName": "evidence",
+      "relationshipSide": "left",
+      "relationshipType": "one-to-many"
+    },
+    {
+      "otherEntityName": "claimNote",
+      "otherEntityRelationshipName": "claim",
+      "relationshipName": "note",
+      "relationshipSide": "left",
+      "relationshipType": "one-to-many"
+    },
+    {
+      "otherEntityName": "conversation",
+      "otherEntityRelationshipName": "claim",
+      "relationshipName": "conversation",
+      "relationshipSide": "left",
+      "relationshipType": "one-to-many"
+    },
+    {
+      "otherEntityField": "login",
+      "otherEntityName": "user",
+      "relationshipName": "assignedAdjuster",
+      "relationshipSide": "left",
+      "relationshipType": "many-to-one",
+      "relationshipWithBuiltInEntity": true
+    },
+    {
+      "otherEntityField": "policyNumber",
+      "otherEntityName": "policy",
+      "otherEntityRelationshipName": "claim",
+      "relationshipName": "policy",
+      "relationshipSide": "right",
+      "relationshipType": "many-to-one",
+      "relationshipValidateRules": "required"
+    }
+  ],
+  "searchEngine": "no",
+  "service": "serviceClass"
+}

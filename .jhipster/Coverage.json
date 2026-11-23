@@ -1,0 +1,35 @@
+{
+  "annotations": {
+    "changelogDate": "20231210154519"
+  },
+  "applications": ["claimsdesk"],
+  "documentation": "What the policy pays for one peril, at most, per claim. A peril with no Coverage is not covered.",
+  "fields": [
+    {
+      "fieldName": "peril",
+      "fieldType": "Peril",
+      "fieldValidateRules": ["required"],
+      "fieldValues": "WATER,FIRE,STORM,THEFT"
+    },
+    {
+      "fieldName": "coverageLimit",
+      "fieldType": "BigDecimal",
+      "fieldValidateRules": ["required", "min"],
+      "fieldValidateRulesMin": "0"
+    }
+  ],
+  "name": "Coverage",
+  "relationships": [
+    {
+      "otherEntityField": "policyNumber",
+      "otherEntityName": "policy",
+      "otherEntityRelationshipName": "coverage",
+      "relationshipName": "policy",
+      "relationshipSide": "right",
+      "relationshipType": "many-to-one",
+      "relationshipValidateRules": "required"
+    }
+  ],
+  "searchEngine": "no",
+  "service": "serviceClass"
+}

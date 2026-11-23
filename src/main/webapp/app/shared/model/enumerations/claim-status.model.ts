@@ -1,0 +1,13 @@
+export enum ClaimStatus {
+  SUBMITTED = 'SUBMITTED',
+
+  IN_REVIEW = 'IN_REVIEW',
+
+  NEEDS_INFO = 'NEEDS_INFO',
+
+  APPROVED = 'APPROVED',
+
+  DENIED = 'DENIED',
+
+  PAID = 'PAID',
+}

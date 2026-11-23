@@ -1,0 +1,46 @@
+{
+  "annotations": {
+    "changelogDate": "20231210154919"
+  },
+  "applications": ["claimsdesk"],
+  "documentation": "One chat with the agent about one claim: its participants, its ACP session and its working directory.",
+  "fields": [
+    {
+      "fieldName": "acpSessionId",
+      "fieldType": "String",
+      "fieldValidateRules": ["unique"]
+    },
+    {
+      "fieldName": "workingDirectory",
+      "fieldType": "String",
+      "fieldValidateRules": ["required"]
+    },
+    {
+      "fieldName": "createdAt",
+      "fieldType": "Instant",
+      "fieldValidateRules": ["required"]
+    }
+  ],
+  "name": "Conversation",
+  "relationships": [
+    {
+      "otherEntityField": "login",
+      "otherEntityName": "user",
+      "relationshipName": "participant",
+      "relationshipSide": "left",
+      "relationshipType": "many-to-many",
+      "relationshipWithBuiltInEntity": true
+    },
+    {
+      "otherEntityField": "claimNumber",
+      "otherEntityName": "claim",
+      "otherEntityRelationshipName": "conversation",
+      "relationshipName": "claim",
+      "relationshipSide": "right",
+      "relationshipType": "many-to-one",
+      "relationshipValidateRules": "required"
+    }
+  ],
+  "searchEngine": "no",
+  "service": "serviceClass"
+}
