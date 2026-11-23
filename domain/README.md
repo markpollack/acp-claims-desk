@@ -87,7 +87,7 @@ The Owner reviewed and accepted the domain on 2026-11-23, with these departures 
 - Evidence kinds gain `INTAKE_NOTE` for the adjuster's note of the first call.
 - `Claim.assignedAdjuster` and `Conversation.participants` link to JHipster's built-in `User` by login.
   `Conversation.acpSessionId` is optional, because it is known only after `session/new` returns.
-- Roles and users are not part of the JDL. Step 2 adds them, and replaces JHipster's generated fake data with these
+- Roles and users are not part of the JDL. Step 2 added them, and replaced JHipster's generated fake data with these
   samples (the `claim.md` files and the tables above).
 - No DTOs and no pagination, to keep the code short. The generator warns that User fields can show through the two User
   links: the password hash and keys are hidden, but login, name and email are not. Step 4 checks this.

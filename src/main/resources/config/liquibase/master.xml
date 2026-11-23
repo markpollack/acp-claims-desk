@@ -26,6 +26,7 @@
     <include file="config/liquibase/changelog/20231210154719_added_entity_Evidence.xml" relativeToChangelogFile="false"/>
     <include file="config/liquibase/changelog/20231210154819_added_entity_ClaimNote.xml" relativeToChangelogFile="false"/>
     <include file="config/liquibase/changelog/20231210154919_added_entity_Conversation.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261123000000_claims_desk_people.xml" relativeToChangelogFile="false"/>
     <!-- jhipster-needle-liquibase-add-changelog - JHipster will add liquibase changelogs here -->
     <include file="config/liquibase/changelog/20231210154419_added_entity_constraints_Policy.xml" relativeToChangelogFile="false"/>
     <include file="config/liquibase/changelog/20231210154519_added_entity_constraints_Coverage.xml" relativeToChangelogFile="false"/>

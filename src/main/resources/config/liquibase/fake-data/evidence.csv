@@ -1,11 +1,36 @@
 id;kind;file_name;description;uploaded_at;claim_id
-1;PHOTO;thorny;yowza;2023-12-10T12:39:58;1
-2;INVOICE;minus ligate;meh casement;2023-12-10T10:17:15;2
-3;STATEMENT;gloom;configuration;2023-12-09T20:57:40;3
-4;INTAKE_NOTE;with;fray um;2023-12-09T17:07:48;4
-5;INTAKE_NOTE;after whoever;twin ack forenenst;2023-12-10T14:41:49;5
-6;INVOICE;dazzling;yahoo yawningly ick;2023-12-10T13:54:37;6
-7;REPORT;seal boo;because phew;2023-12-09T20:31:23;7
-8;INVOICE;truthfully because crest;frivolous;2023-12-10T13:53:48;8
-9;ESTIMATE;within;ouch tired;2023-12-10T10:25:22;9
-10;INTAKE_NOTE;without briefly brr;likewise dearly fervently;2023-12-10T02:24:49;10
+1;INTAKE_NOTE;01-intake-note.md;Adjuster's note of the first call;2026-10-27T09:00:00;1
+2;REPORT;02-plumber-report.md;Millbrook Plumbing, emergency call-out;2026-10-27T09:00:00;1
+3;INVOICE;03-invoice-plumber.md;Millbrook Plumbing, paid;2026-10-27T09:00:00;1
+4;INVOICE;04-invoice-drying.md;DryFast Restoration, paid;2026-10-30T09:00:00;1
+5;ESTIMATE;05-estimate-repairs.md;Hearth & Home Contractors, cabinet and floor;2026-10-30T09:00:00;1
+6;PHOTO;06-photo-under-sink.md;The burst supply line;2026-10-27T09:00:00;1
+7;PHOTO;07-photo-kitchen-floor.md;Standing water across the kitchen;2026-10-27T09:00:00;1
+8;PHOTO;08-photo-cabinet.md;Swollen sink base cabinet;2026-10-30T09:00:00;1
+9;INTAKE_NOTE;01-intake-note.md;Adjuster's note of the first call;2026-11-04T09:00:00;2
+10;REPORT;02-plumber-report.md;Millbrook Plumbing, hose replacement;2026-11-05T09:00:00;2
+11;INVOICE;03-invoice-plumber.md;Millbrook Plumbing, paid;2026-11-05T09:00:00;2
+12;STATEMENT;04-statement-policyholder.md;Policyholder's written account;2026-11-06T09:00:00;2
+13;ESTIMATE;05-estimate-flooring.md;Hearth & Home Contractors, flooring;2026-11-09T09:00:00;2
+14;PHOTO;06-photo-laundry-room.md;Standing water in the laundry room;2026-11-06T09:00:00;2
+15;PHOTO;07-photo-hose.md;The split inlet hose;2026-11-06T09:00:00;2
+16;INTAKE_NOTE;01-intake-note.md;Adjuster's note of the first call;2026-10-15T09:00:00;3
+17;REPORT;02-roofer-report.md;Ridgeline Roofing, repair report;2026-10-16T09:00:00;3
+18;INVOICE;03-invoice-roofer.md;Ridgeline Roofing, paid;2026-10-16T09:00:00;3
+19;ESTIMATE;04-estimate-ceiling.md;Hearth & Home Contractors, bedroom ceiling;2026-10-16T09:00:00;3
+20;PHOTO;05-photo-ceiling-stain.md;Bedroom ceiling the morning after the storm;2026-10-16T09:00:00;3
+21;PHOTO;06-photo-ceiling-now.md;Bedroom ceiling in October;2026-10-16T09:00:00;3
+22;INTAKE_NOTE;01-intake-note.md;Adjuster's note of the first call;2026-10-12T09:00:00;4
+23;REPORT;02-plumber-report.md;Millbrook Plumbing, leak investigation;2026-10-13T09:00:00;4
+24;ESTIMATE;03-estimate-repairs.md;Hearth & Home Contractors, shower and ceiling;2026-10-16T09:00:00;4
+25;STATEMENT;04-statement-policyholder.md;Policyholder's written account;2026-10-14T09:00:00;4
+26;PHOTO;05-photo-kitchen-ceiling.md;Stain on the kitchen ceiling;2026-10-13T09:00:00;4
+27;PHOTO;06-photo-joists.md;Joists and subfloor through the opened ceiling;2026-10-13T09:00:00;4
+28;PHOTO;07-photo-shower.md;The shower tray and grout;2026-10-13T09:00:00;4
+29;INTAKE_NOTE;01-intake-note.md;Adjuster's note of the first call;2026-11-09T09:00:00;5
+30;REPORT;02-fire-department-report.md;Millbrook Fire Department, incident summary;2026-11-10T09:00:00;5
+31;ESTIMATE;03-estimate-kitchen.md;Hearth & Home Contractors, kitchen rebuild;2026-11-13T09:00:00;5
+32;INVOICE;04-invoice-smoke-cleaning.md;ClearAir Cleaning, paid;2026-11-13T09:00:00;5
+33;PHOTO;05-photo-stove.md;The stove and range hood;2026-11-09T09:00:00;5
+34;PHOTO;06-photo-cabinets.md;Burnt wall cabinets;2026-11-09T09:00:00;5
+35;PHOTO;07-photo-living-room.md;Smoke staining in the living room;2026-11-09T09:00:00;5

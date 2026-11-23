@@ -75,6 +75,7 @@
             <column name="amount_claimed" type="numeric"/>
             <column name="amount_approved" type="numeric"/>
             <column name="policy_id" type="numeric"/>
+            <column name="assigned_adjuster_id" type="numeric"/>
             <!-- jhipster-needle-liquibase-add-loadcolumn - JHipster (and/or extensions) can add load columns here -->
         </loadData>
     </changeSet>

@@ -1,11 +1,6 @@
-id;claim_number;status;peril;loss_date;reported_date;description;amount_claimed;amount_approved;policy_id
-1;drat;IN_REVIEW;WATER;2023-12-09;2023-12-09;../fake-data/blob/hipster.txt;16341.07;3520.63;1
-2;major;SUBMITTED;STORM;2023-12-10;2023-12-10;../fake-data/blob/hipster.txt;13475.01;17378.52;2
-3;around huzzah quicker;SUBMITTED;THEFT;2023-12-10;2023-12-10;../fake-data/blob/hipster.txt;31684.9;857.6;3
-4;sneaky seemingly supposing;IN_REVIEW;WATER;2023-12-10;2023-12-10;../fake-data/blob/hipster.txt;23137.4;4518.52;4
-5;brr solemnly likewise;DENIED;THEFT;2023-12-09;2023-12-10;../fake-data/blob/hipster.txt;9241.76;5321.66;5
-6;judgementally digitize thrifty;IN_REVIEW;STORM;2023-12-10;2023-12-09;../fake-data/blob/hipster.txt;26012.64;6198.85;6
-7;repeatedly jaggedly unless;APPROVED;FIRE;2023-12-09;2023-12-10;../fake-data/blob/hipster.txt;9763.38;24650.33;7
-8;rapid;SUBMITTED;STORM;2023-12-10;2023-12-09;../fake-data/blob/hipster.txt;13172.55;31607.43;8
-9;closed granny worldly;DENIED;FIRE;2023-12-09;2023-12-09;../fake-data/blob/hipster.txt;5599.59;8673.56;9
-10;phew until to;SUBMITTED;FIRE;2023-12-09;2023-12-09;../fake-data/blob/hipster.txt;1742.56;766.85;10
+id;claim_number;status;peril;loss_date;reported_date;description;amount_claimed;amount_approved;policy_id;assigned_adjuster_id
+1;CLM-2026-0001;IN_REVIEW;WATER;2026-10-26;2026-10-27;../fake-data/blob/CLM-2026-0001-description.txt;6850.00;;1;3
+2;CLM-2026-0002;IN_REVIEW;WATER;2026-11-03;2026-11-04;../fake-data/blob/CLM-2026-0002-description.txt;4200.00;;2;4
+3;CLM-2026-0003;IN_REVIEW;STORM;2026-08-29;2026-10-15;../fake-data/blob/CLM-2026-0003-description.txt;5500.00;;3;3
+4;CLM-2026-0004;IN_REVIEW;WATER;2026-10-10;2026-10-12;../fake-data/blob/CLM-2026-0004-description.txt;7900.00;;4;4
+5;CLM-2026-0005;IN_REVIEW;FIRE;2026-11-08;2026-11-09;../fake-data/blob/CLM-2026-0005-description.txt;38500.00;;5;3

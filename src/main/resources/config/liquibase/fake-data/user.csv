@@ -1,0 +1,4 @@
+id;login;password_hash;first_name;last_name;email;image_url;activated;lang_key;created_by;last_modified_by
+3;bob;$2a$10$JZdCKJcEaL/Kchp0WVyCTeS4lx.hA362G.dQ.23xjGLJhl7N9ptOy;Bob;Adjuster;bob@example.com;;true;en;system;system
+4;doug;$2a$10$RHONaAZace8T2IchLETI9utVNX6UCW5.TTlrHaMWy6rRYSV8Xxha.;Doug;Adjuster;doug@example.com;;true;en;system;system
+5;alice;$2a$10$d6b0OAxQ3DlFzCtlOMHHKug0QLVoZ.gtk9VBpScK2Jpw3g7Z.l51y;Alice;Supervisor;alice@example.com;;true;en;system;system
