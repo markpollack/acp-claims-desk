@@ -8,6 +8,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { APP_LOCAL_DATE_FORMAT } from 'app/config/constants';
 import { useAppDispatch, useAppSelector } from 'app/config/store';
 
+import ClaimChat from './claim-chat';
 import { getEntity } from './claim.reducer';
 
 export const ClaimDetail = () => {
@@ -76,6 +77,7 @@ export const ClaimDetail = () => {
           <FontAwesomeIcon icon="pencil-alt" /> <span className="d-none d-md-inline">Edit</span>
         </Button>
       </Col>
+      <Col md="4">{id && <ClaimChat claimId={id} />}</Col>
     </Row>
   );
 };

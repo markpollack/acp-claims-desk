@@ -95,3 +95,17 @@ management:
   health:
     mail:
       enabled: false
+
+# The agent CLI in tests: a fake that speaks ACP over stdio (FakeAgentCli), standing in for Claude Code.
+claims-desk:
+  agent:
+    command:
+      - ${java.home}/bin/java
+      - -Dlogback.configurationFile=fake-agent-logback.xml
+      - -Dclaimsdesk.fake-agent-cli=true
+      - -cp
+      - ${java.class.path}
+      - com.example.claimsdesk.agent.FakeAgentCli
+    work-root: target/test-conversations
+    domain-dir: domain
+    start-timeout: 1m

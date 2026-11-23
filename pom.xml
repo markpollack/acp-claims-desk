@@ -36,6 +36,7 @@
         <m2e.apt.activation>jdt_apt</m2e.apt.activation>
         <run.addResources>false</run.addResources>
         <spring-boot.version>${project.parent.version}</spring-boot.version>
+        <acp-java-sdk.version>0.82.0-SNAPSHOT</acp-java-sdk.version>
         <archunit-junit5.version>1.5.0</archunit-junit5.version>
         <checkstyle.version>14.1.0</checkstyle.version>
         <checksum-maven-plugin.version>1.11</checksum-maven-plugin.version>
@@ -69,7 +70,38 @@
         <springdoc-openapi-starter-webmvc-api.version>3.1.1</springdoc-openapi-starter-webmvc-api.version>
     </properties>
 
+    <repositories>
+        <!-- The ACP Java SDK's main snapshot, published on every push to main -->
+        <repository>
+            <id>central-snapshots</id>
+            <url>https://central.sonatype.com/repository/maven-snapshots/</url>
+            <releases>
+                <enabled>false</enabled>
+            </releases>
+            <snapshots>
+                <enabled>true</enabled>
+            </snapshots>
+        </repository>
+    </repositories>
+
     <dependencies>
+        <!-- The ACP Java SDK: the annotation model for the agent class, and the in-process transport pair -->
+        <dependency>
+            <groupId>com.agentclientprotocol</groupId>
+            <artifactId>acp-agent-support</artifactId>
+            <version>${acp-java-sdk.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.agentclientprotocol</groupId>
+            <artifactId>acp-annotations</artifactId>
+            <version>${acp-java-sdk.version}</version>
+        </dependency>
+        <dependency>
+            <!-- InMemoryTransportPair lives in the SDK's test artifact; see GAPS.md -->
+            <groupId>com.agentclientprotocol</groupId>
+            <artifactId>acp-test</artifactId>
+            <version>${acp-java-sdk.version}</version>
+        </dependency>
         <dependency>
             <groupId>tech.jhipster</groupId>
             <artifactId>jhipster-framework</artifactId>

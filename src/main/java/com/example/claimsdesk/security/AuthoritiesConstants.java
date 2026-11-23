@@ -11,5 +11,9 @@ public final class AuthoritiesConstants {
 
     public static final String ANONYMOUS = "ROLE_ANONYMOUS";
 
+    public static final String ADJUSTER = "ROLE_ADJUSTER";
+
+    public static final String SUPERVISOR = "ROLE_SUPERVISOR";
+
     private AuthoritiesConstants() {}
 }

@@ -227,3 +227,23 @@ jhipster:
 # ===================================================================
 
 # application:
+
+# The agent: Claude Code through its ACP adapter, over stdio, one process per conversation. The adapter needs
+# Node.js 22 or later on the PATH and a Claude Code login.
+claims-desk:
+  agent:
+    command:
+      - npx
+      - -y
+      - '@agentclientprotocol/claude-agent-acp@0.110.0'
+    # The Claude Code setting sources the adapter loads (user, project, local). None: the operator's own Claude Code
+    # settings (permissions, CLAUDE.md, plugins) do not apply to the claims agent. See GAPS.md.
+    setting-sources: []
+    # The Claude Code permission mode set on each session. The adapter would otherwise start in auto mode, which
+    # approves edits and commands itself and never asks the application. See GAPS.md.
+    permission-mode: default
+    work-root: target/conversations
+    domain-dir: domain
+    start-timeout: 3m
+    # How the application answers Claude Code's permission requests until the UI does (step 4): reject or allow.
+    permission-answer: reject
