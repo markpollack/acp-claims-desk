@@ -3,6 +3,7 @@ package com.example.claimsdesk.domain;
 import com.example.claimsdesk.domain.enumeration.ClaimStatus;
 import com.example.claimsdesk.domain.enumeration.Peril;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonIncludeProperties;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.*;
@@ -79,6 +80,7 @@ public class Claim implements Serializable {
     private Set<Conversation> conversations = new HashSet<>();
 
     @ManyToOne(fetch = FetchType.LAZY)
+    @JsonIncludeProperties({ "id", "login" })
     private User assignedAdjuster;
 
     @ManyToOne(optional = false)

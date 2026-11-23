@@ -13,6 +13,7 @@ import com.example.claimsdesk.domain.Claim;
 import com.example.claimsdesk.domain.Conversation;
 import com.example.claimsdesk.repository.ConversationRepository;
 import com.example.claimsdesk.repository.UserRepository;
+import com.example.claimsdesk.security.AuthoritiesConstants;
 import com.example.claimsdesk.service.ConversationService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -40,7 +41,7 @@ import tools.jackson.databind.ObjectMapper;
 @IntegrationTest
 @ExtendWith(MockitoExtension.class)
 @AutoConfigureMockMvc
-@WithMockUser
+@WithMockUser(authorities = AuthoritiesConstants.SUPERVISOR)
 class ConversationResourceIT {
 
     private static final String DEFAULT_ACP_SESSION_ID = "AAAAAAAAAA";

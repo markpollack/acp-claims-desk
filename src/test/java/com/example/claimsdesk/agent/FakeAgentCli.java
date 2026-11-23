@@ -4,26 +4,43 @@ import com.agentclientprotocol.sdk.agent.AcpAgent;
 import com.agentclientprotocol.sdk.agent.transport.StdioAcpAgentTransport;
 import com.agentclientprotocol.sdk.spec.AcpSchema.AgentMessageChunk;
 import com.agentclientprotocol.sdk.spec.AcpSchema.NewSessionResponse;
+import com.agentclientprotocol.sdk.spec.AcpSchema.PermissionOption;
+import com.agentclientprotocol.sdk.spec.AcpSchema.PermissionOptionKind;
+import com.agentclientprotocol.sdk.spec.AcpSchema.PermissionSelected;
+import com.agentclientprotocol.sdk.spec.AcpSchema.PromptRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.PromptResponse;
+import com.agentclientprotocol.sdk.spec.AcpSchema.RequestPermissionRequest;
+import com.agentclientprotocol.sdk.spec.AcpSchema.RequestPermissionResponse;
 import com.agentclientprotocol.sdk.spec.AcpSchema.SetSessionModeResponse;
 import com.agentclientprotocol.sdk.spec.AcpSchema.TextContent;
+import com.agentclientprotocol.sdk.spec.AcpSchema.ToolCallLocation;
+import com.agentclientprotocol.sdk.spec.AcpSchema.ToolCallStatus;
+import com.agentclientprotocol.sdk.spec.AcpSchema.ToolCallUpdate;
+import com.agentclientprotocol.sdk.spec.AcpSchema.ToolKind;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
  * A stand-in for Claude Code in tests: an agent CLI that speaks ACP over stdio. It answers each prompt with what it
- * was given: its working directory and the files in it, as text, and the {@code _meta} of {@code session/new} and
- * of the prompt, unchanged, in the {@code _meta} of a message chunk, and the mode the session was switched to. A prompt that mentions "permission" asks for
- * permission first and says what the answer was.
+ * was given: its working directory and the files in it, the mode the session was switched to and who the prompt's
+ * {@code _meta} says sent it, as text; and the {@code _meta} of {@code session/new}, of the prompt and of any
+ * permission answer, unchanged, in the {@code _meta} of a message chunk.
+ *
+ * <p>A prompt "write FILE" asks permission to write FILE in its working directory, as Claude Code's Write tool
+ * does (raw input {@code file_path} and {@code content}; options "always", "once" and "no"), writes it if allowed,
+ * and says who answered. A prompt that mentions "permission" asks to read a file outside its directory.
  */
 public final class FakeAgentCli {
 
@@ -52,18 +69,77 @@ public final class FakeAgentCli {
                 context.sendMessage("Fake agent in " + session.cwd().getFileName() + ". ");
                 context.sendMessage("Files: " + files(session.cwd()) + ". ");
                 context.sendMessage("Mode: " + session.mode().get() + ". ");
-                if (request.text().contains("permission")) {
-                    boolean allowed = context.askPermission("Read ../outside.txt");
-                    context.sendMessage("Permission " + (allowed ? "granted" : "refused") + ". ");
-                }
+                context.sendMessage("Sender: " + sender(request.meta()) + ". ");
                 Map<String, Object> received = new HashMap<>();
                 received.put("session/new", session.meta());
                 received.put("session/prompt", request.meta());
+                Matcher write = Pattern.compile("write (\\S+)").matcher(text(request));
+                if (write.find()) {
+                    Path file = session.cwd().resolve(write.group(1));
+                    RequestPermissionResponse answer = context.client().requestPermission(writeRequest(context.getSessionId(), file));
+                    received.put("permission/answer", answer.meta());
+                    boolean allowed = answer.outcome() instanceof PermissionSelected selected && !selected.optionId().equals("reject");
+                    if (allowed) {
+                        write(file);
+                    }
+                    String option = answer.outcome() instanceof PermissionSelected selected ? selected.optionId() : "cancelled";
+                    context.sendMessage("Write " + option + " by " + sender(answer.meta()) + ". ");
+                } else if (text(request).contains("permission")) {
+                    boolean allowed = context.askPermission("Read ../outside.txt");
+                    context.sendMessage("Permission " + (allowed ? "granted" : "refused") + ". ");
+                }
                 context.sendSessionUpdate(new AgentMessageChunk("agent_message_chunk", new TextContent("Done."), null, received));
                 return PromptResponse.endTurn();
             })
             .build()
             .run();
+    }
+
+    static final String DRAFT_CONTENT = "Draft decision: covered under clause 2.2; $37,500 payable after the deductible.\n";
+
+    private static RequestPermissionRequest writeRequest(String sessionId, Path file) {
+        var toolCall = new ToolCallUpdate(
+            "write-1",
+            "Write " + file,
+            "Write",
+            ToolKind.EDIT,
+            ToolCallStatus.PENDING,
+            null,
+            List.of(new ToolCallLocation(file.toString(), null)),
+            Map.of("file_path", file.toString(), "content", DRAFT_CONTENT),
+            null,
+            null
+        );
+        List<PermissionOption> options = List.of(
+            new PermissionOption("always", "Yes, and don't ask again", PermissionOptionKind.ALLOW_ALWAYS),
+            new PermissionOption("once", "Yes", PermissionOptionKind.ALLOW_ONCE),
+            new PermissionOption("reject", "No", PermissionOptionKind.REJECT_ONCE)
+        );
+        return new RequestPermissionRequest(sessionId, toolCall, options);
+    }
+
+    private static void write(Path file) {
+        try {
+            Files.writeString(file, DRAFT_CONTENT);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String sender(Map<String, Object> meta) {
+        Object actor = meta == null ? null : meta.get("claimsdesk.actor");
+        return actor instanceof Map<?, ?> map ? String.valueOf(((Map<String, Object>) map).get("login")) : "nobody";
+    }
+
+    /** All the prompt's text: the application puts who sent it in a block of its own, before the message. */
+    private static String text(PromptRequest request) {
+        return request
+            .prompt()
+            .stream()
+            .filter(TextContent.class::isInstance)
+            .map(c -> ((TextContent) c).text())
+            .collect(Collectors.joining("\n"));
     }
 
     private static String files(Path directory) {

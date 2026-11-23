@@ -244,6 +244,9 @@ claims-desk:
     permission-mode: default
     work-root: target/conversations
     domain-dir: domain
-    start-timeout: 3m
-    # How the application answers Claude Code's permission requests until the UI does (step 4): reject or allow.
-    permission-answer: reject
+    # How long one ACP request may take, a whole turn included, with a person answering a permission request on the way.
+    turn-timeout: 15m
+    # How long a permission request waits for someone in the conversation before it is cancelled.
+    permission-timeout: 10m
+    # The most an adjuster may approve, after the deductible. The agent is told it; the approval endpoint enforces it.
+    adjuster-limit: 10000

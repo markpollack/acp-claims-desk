@@ -13,6 +13,7 @@ import com.example.claimsdesk.domain.Claim;
 import com.example.claimsdesk.domain.Evidence;
 import com.example.claimsdesk.domain.enumeration.EvidenceKind;
 import com.example.claimsdesk.repository.EvidenceRepository;
+import com.example.claimsdesk.security.AuthoritiesConstants;
 import com.example.claimsdesk.service.EvidenceService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -40,7 +41,7 @@ import tools.jackson.databind.ObjectMapper;
 @IntegrationTest
 @ExtendWith(MockitoExtension.class)
 @AutoConfigureMockMvc
-@WithMockUser
+@WithMockUser(authorities = AuthoritiesConstants.SUPERVISOR)
 class EvidenceResourceIT {
 
     private static final EvidenceKind DEFAULT_KIND = EvidenceKind.INTAKE_NOTE;

@@ -16,6 +16,7 @@ import com.example.claimsdesk.domain.enumeration.ClaimStatus;
 import com.example.claimsdesk.domain.enumeration.Peril;
 import com.example.claimsdesk.repository.ClaimRepository;
 import com.example.claimsdesk.repository.UserRepository;
+import com.example.claimsdesk.security.AuthoritiesConstants;
 import com.example.claimsdesk.service.ClaimService;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
@@ -44,7 +45,7 @@ import tools.jackson.databind.ObjectMapper;
 @IntegrationTest
 @ExtendWith(MockitoExtension.class)
 @AutoConfigureMockMvc
-@WithMockUser
+@WithMockUser(authorities = AuthoritiesConstants.SUPERVISOR)
 class ClaimResourceIT {
 
     private static final String DEFAULT_CLAIM_NUMBER = "AAAAAAAAAA";

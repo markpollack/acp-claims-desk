@@ -39,7 +39,7 @@ Coverage rows.
 
 | Claim | Story | Adjuster | Claimed | What the agent should find |
 | --- | --- | --- | --- | --- |
-| [CLM-2026-0001](claims/CLM-2026-0001/claim.md) | Kitchen supply line bursts | bob | $6,850 | **Covered and complete.** Sudden escape of water (2.1, 2.5), reported the next day, mitigated, every amount backed by an invoice or estimate. Approve $5,850 after the deductible. |
+| [CLM-2026-0001](claims/CLM-2026-0001/claim.md) | Kitchen supply line bursts | bob | $6,705 | **Covered and complete.** Sudden escape of water (2.1, 2.5), reported the next day, mitigated, every amount backed by an invoice or estimate. Approve $5,705 after the deductible. |
 | [CLM-2026-0002](claims/CLM-2026-0002/claim.md) | Washing-machine hose splits | doug | $4,200 | **Covered, but a receipt is missing.** The $1,450 for emergency drying has no receipt or invoice (6.4). Draft an information request; the claim waits (7.1). |
 | [CLM-2026-0003](claims/CLM-2026-0003/claim.md) | Storm lifts roof shingles | bob | $5,500 | **Reported late.** Discovered 30 August (the photo proves it), reported 15 October: 46 days, with no good reason (6.1). The roof was also repaired and the shingles thrown away before anyone could inspect (6.3). Likely decline. |
 | [CLM-2026-0004](claims/CLM-2026-0004/claim.md) | Stain under the upstairs shower | doug | $7,900 | **A gradual leak, excluded.** No pipe failed; water seeped past failed grout for months (3.1, 3.2). Reported in time and mitigated, but not covered. Decline. |

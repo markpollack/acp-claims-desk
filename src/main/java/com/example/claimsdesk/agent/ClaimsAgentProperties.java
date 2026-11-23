@@ -1,5 +1,6 @@
 package com.example.claimsdesk.agent;
 
+import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -15,10 +16,12 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *        ({@code default}: Claude Code asks before it edits or runs a command). Without it the adapter starts in
  *        {@code auto}, which approves on its own and asks nothing; see GAPS.md
  * @param workRoot where the conversations' working directories are made
- * @param domainDir the policy wording and the claims' files
- * @param startTimeout how long starting the CLI and opening its session may take
- * @param permissionAnswer how the application answers a permission request until the UI does (step 4):
- *        {@code reject} (the default) or {@code allow}
+ * @param domainDir the policy wording, the policy schedules and the claims' files
+ * @param turnTimeout how long one ACP request may take, a whole prompt turn included, with a person answering a
+ *        permission request on the way
+ * @param permissionTimeout how long a permission request waits for a person before it is cancelled
+ * @param adjusterLimit the most an adjuster may approve, after the deductible; the agent is told it, and the
+ *        approval endpoint enforces it
  */
 @ConfigurationProperties("claims-desk.agent")
 public record ClaimsAgentProperties(
@@ -27,12 +30,15 @@ public record ClaimsAgentProperties(
     String permissionMode,
     Path workRoot,
     Path domainDir,
-    Duration startTimeout,
-    String permissionAnswer
+    Duration turnTimeout,
+    Duration permissionTimeout,
+    BigDecimal adjusterLimit
 ) {
     public ClaimsAgentProperties {
         settingSources = settingSources == null ? List.of() : List.copyOf(settingSources);
         permissionMode = permissionMode == null ? "default" : permissionMode;
-        permissionAnswer = permissionAnswer == null ? "reject" : permissionAnswer;
+        turnTimeout = turnTimeout == null ? Duration.ofMinutes(15) : turnTimeout;
+        permissionTimeout = permissionTimeout == null ? Duration.ofMinutes(10) : permissionTimeout;
+        adjusterLimit = adjusterLimit == null ? new BigDecimal("10000") : adjusterLimit;
     }
 }

@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.example.claimsdesk.IntegrationTest;
 import com.example.claimsdesk.domain.PolicyHolder;
 import com.example.claimsdesk.repository.PolicyHolderRepository;
+import com.example.claimsdesk.security.AuthoritiesConstants;
 import jakarta.persistence.EntityManager;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicLong;
@@ -29,7 +30,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 @IntegrationTest
 @AutoConfigureMockMvc
-@WithMockUser
+@WithMockUser(authorities = AuthoritiesConstants.SUPERVISOR)
 class PolicyHolderResourceIT {
 
     private static final String DEFAULT_NAME = "AAAAAAAAAA";

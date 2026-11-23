@@ -7,7 +7,7 @@
 | Peril | WATER |
 | Loss date | 2026-10-26 |
 | Reported date | 2026-10-27 |
-| Amount claimed | $6,850.00 |
+| Amount claimed | $6,705.00 |
 | Status | IN_REVIEW |
 | Assigned adjuster | bob |
 

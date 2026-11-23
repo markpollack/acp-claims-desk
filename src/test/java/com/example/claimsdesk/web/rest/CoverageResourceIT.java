@@ -14,6 +14,7 @@ import com.example.claimsdesk.domain.Coverage;
 import com.example.claimsdesk.domain.Policy;
 import com.example.claimsdesk.domain.enumeration.Peril;
 import com.example.claimsdesk.repository.CoverageRepository;
+import com.example.claimsdesk.security.AuthoritiesConstants;
 import com.example.claimsdesk.service.CoverageService;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
@@ -41,7 +42,7 @@ import tools.jackson.databind.ObjectMapper;
 @IntegrationTest
 @ExtendWith(MockitoExtension.class)
 @AutoConfigureMockMvc
-@WithMockUser
+@WithMockUser(authorities = AuthoritiesConstants.SUPERVISOR)
 class CoverageResourceIT {
 
     private static final Peril DEFAULT_PERIL = Peril.WATER;

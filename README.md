@@ -11,10 +11,10 @@ an adjuster's desk where chat with an agent is central.
 
 It starts as a Spring Boot app generated with JHipster, then ports to Quarkus and Micronaut.
 
-Status: step 3 of 4. The domain is in [`domain/`](domain/README.md) and [`claims.jdl`](claims.jdl); the application in
-`src/` is what JHipster 9.4.0 generated from it, with the sample claims and people loaded as dev data, and a chat with
-the agent on each claim's page. People and permissions (step 4) come next: as generated, every signed-in user still
-sees every claim through the entity pages. The gaps the app explores are in [`GAPS.md`](GAPS.md) as they are found.
+Status: step 4 of 4, the Spring Boot app. The domain is in [`domain/`](domain/README.md) and [`claims.jdl`](claims.jdl);
+the application in `src/` is what JHipster 9.4.0 generated from it, with the sample claims and people loaded as dev
+data, a chat with the agent on each claim's page, and people and permissions. The gaps the app explores are in
+[`GAPS.md`](GAPS.md).
 
 ## Run it
 
@@ -41,32 +41,65 @@ browser --REST + server-sent events--> ClaimChatResource --> ChatService
   --ACP over stdio--> Claude Code (@agentclientprotocol/claude-agent-acp)
 ```
 
-- `POST /api/claims/{id}/conversation` opens your conversation about the claim and starts Claude Code for it;
-  `GET .../events` is its server-sent event stream (`said`, `message`, `tool`, `permission`, `done`, `failed`);
-  `POST .../messages` sends a message; `DELETE ...` ends the conversation and stops Claude Code. The browser reads the
-  stream with `fetch`, so it carries the same `Authorization: Bearer` header as every other call; the token never goes
-  in a URL.
+- `POST /api/claims/{id}/conversation` opens the claim's conversation, or joins it, and starts Claude Code for it;
+  `GET .../events` is its server-sent event stream (`said`, `message`, `tool`, `permission`, `note`, `done`, `failed`),
+  which replays the conversation so far to someone who joins; `POST .../messages` sends a message;
+  `POST .../permissions/{requestId}` answers a permission request; `DELETE ...` ends the conversation and stops Claude
+  Code. The browser reads the stream with `fetch`, so it carries the same `Authorization: Bearer` header as every other
+  call; the token never goes in a URL.
 - [`ClaimsAgent`](src/main/java/com/example/claimsdesk/agent/ClaimsAgent.java) is the agent class. `@NewSession`
-  copies the policy wording and that claim's files from `domain/` into a new working directory under
-  `target/conversations/` and starts one Claude Code session there; `@Prompt` forwards each prompt and streams Claude
-  Code's updates back; `@CloseSession` and application shutdown stop the CLI.
-- The person acting is taken from the server's authenticated principal and travels in `_meta`
-  (`claimsdesk.actor`) on `session/new` and on every `session/prompt`. For now the chat lets the claim's assigned
-  adjuster or a supervisor in, and refuses everyone else before anything reaches the agent.
-- Claude Code's permission requests come back over ACP. Until step 4 adds the round trip to the UI, the application
-  answers them itself with `reject` and shows each request and answer in the panel.
+  copies the policy wording, the policy's schedule and that claim's files from `domain/` into a new working directory
+  under `target/conversations/` and starts one Claude Code session there; `@Prompt` forwards each prompt and streams
+  Claude Code's updates back; `@CloseSession` and application shutdown stop the CLI.
+
+## People and permissions
+
+Four ideas, each in a few classes. Start reading at
+[`ChatService`](src/main/java/com/example/claimsdesk/service/ChatService.java).
+
+1. **The signed-in person reaches the right claim and its conversation.**
+   [`ClaimAccess`](src/main/java/com/example/claimsdesk/security/ClaimAccess.java) holds the rule: a claim's assigned
+   adjuster or a supervisor, nobody else (JHipster's `admin` and `user` see no claim). The claim list and page, the
+   chat, the timeline and the approval all ask it. Bob sees CLM-2026-0001, 0003 and 0005; doug sees 0002 and 0004.
+2. **Bob and alice share a conversation, each message with its own sender.** One conversation per claim; alice joins
+   bob's by opening the panel. Messages queue, one turn at a time. The person acting,
+   [`Actor`](src/main/java/com/example/claimsdesk/agent/Actor.java), is taken from the server's authenticated
+   principal and travels in `_meta` (`claimsdesk.actor`) on every prompt. In the agent class, a handler that declares an
+   `Actor` parameter gets the sender of the request it is handling
+   ([`ActorResolver`](src/main/java/com/example/claimsdesk/agent/ActorResolver.java), an SDK argument resolver).
+3. **A permission request reaches the UI.** Claude Code asks over ACP; the agent class adds the turn's sender and
+   passes the request up; [`PermissionDesk`](src/main/java/com/example/claimsdesk/service/PermissionDesk.java) shows it
+   in the conversation. The only request anyone can allow is the Write of `decision-draft.md` in the conversation's
+   directory; the server refuses everything else itself, the policy wording and evidence included. Only "Yes, once"
+   and "No" are offered. The first answer from someone who may see the claim decides; it goes back to Claude Code with
+   its own sender in `_meta`. A second answer, or one for another conversation, is refused.
+4. **Accepting a draft write is not approving the claim.** The allowed draft joins the claim's timeline as an agent
+   note. Approving is a separate request, `POST /api/claims/{id}/approval`, checked by the server
+   ([`ClaimDecisionService`](src/main/java/com/example/claimsdesk/service/ClaimDecisionService.java)): an adjuster may
+   approve up to $10,000 after the deductible, the supervisor above it. Bob's approval of CLM-2026-0005 ($37,500) is
+   refused; alice's is recorded.
+
+The generated entity pages: adjusters and supervisors read them, only supervisors change them, and `admin` and `user` get none of them.
 
 Settings, under `claims-desk.agent` in `application.yml`: `command` (the agent CLI and its arguments, by default
 `npx -y @agentclientprotocol/claude-agent-acp@0.110.0`), `setting-sources` (none, so the operator's own Claude Code
-settings do not apply), `permission-mode` (`default`), `work-root`, `domain-dir`, `start-timeout` and
-`permission-answer` (`reject`).
+settings do not apply), `permission-mode` (`default`), `work-root`, `domain-dir`, `turn-timeout`, `permission-timeout`
+and `adjuster-limit` (10000).
 
-### The working directory
+## Limitations
 
-The working directory decides which files are handed to the agent. The app makes no claim about filesystem isolation
-between claims. What was observed with adapter 0.110.0 and Claude Code 2.1.330, probing with a synthetic marker file
-outside the working directory, is in [`GAPS.md`](GAPS.md), each outcome with the configuration it was seen under.
-Step 4 decides how permission requests are answered.
+This is a sample, not a claims system.
+
+- **No filesystem isolation.** The working directory decides which files are handed to the agent; it does not stop
+  Claude Code reading elsewhere. What was observed outside it is in [`GAPS.md`](GAPS.md). The server allows only the one
+  draft write, by path; it does not follow symlinks or analyse shell commands, and it refuses every request it does
+  not recognize.
+- **Claim scoping covers the claim pages, the chat, the timeline and the approval.** The other generated entity
+  resources (policies, coverages, evidence, notes, conversations) are limited by role, not by assigned claim: any
+  adjuster can read them all.
+- **Conversations live in memory.** Restarting the app ends them; the `Conversation` rows stay as a record.
+- **One agent process per conversation**, started on demand, and no limit on how many.
+- **Synthetic data only.**
 
 ## Sample people
 
@@ -78,9 +111,8 @@ Step 4 decides how permission requests are answered.
 | admin | `admin`    | JHipster administrator | none                                        |
 | user  | `user`     | JHipster default user  | none                                        |
 
-The people, the five claims and their evidence load only in dev (the `faker` Liquibase context). As generated, the
-entity pages and REST resources let any signed-in user see every claim; restricting adjusters to their own claims is
-step 4.
+The people, the five claims and their evidence load only in dev (the `faker` Liquibase context). After changing the
+sample data, delete `target/h2db` so Liquibase loads it again.
 
 [`JHIPSTER.md`](JHIPSTER.md) is the README JHipster generated: the project structure, development with `./npmw`,
 Docker, and the other build options. Running the generator again with `--force` overwrites `README.md`.

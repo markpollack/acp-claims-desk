@@ -5,172 +5,225 @@ import com.agentclientprotocol.sdk.spec.AcpSchema.CloseSessionRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.NewSessionRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.PromptRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.TextContent;
+import com.example.claimsdesk.agent.Actor;
 import com.example.claimsdesk.agent.ClaimsAgentProperties;
 import com.example.claimsdesk.agent.ClaimsMeta;
-import com.example.claimsdesk.agent.ClaimsMeta.Actor;
+import com.example.claimsdesk.agent.WorkingDirectory;
 import com.example.claimsdesk.domain.Claim;
+import com.example.claimsdesk.domain.ClaimNote;
 import com.example.claimsdesk.domain.Conversation;
+import com.example.claimsdesk.domain.enumeration.NoteKind;
+import com.example.claimsdesk.repository.ClaimNoteRepository;
 import com.example.claimsdesk.repository.ClaimRepository;
 import com.example.claimsdesk.repository.ConversationRepository;
 import com.example.claimsdesk.repository.UserRepository;
-import com.example.claimsdesk.security.AuthoritiesConstants;
+import com.example.claimsdesk.security.ClaimAccess;
 import jakarta.annotation.PreDestroy;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
-import org.springframework.security.access.AccessDeniedException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
- * Chat with the agent about a claim: one conversation per person and claim, for now (step 4 shares them). It talks to
- * the agent through the in-process ACP client, and puts the person acting, taken from the server's authenticated
- * principal, in {@code _meta} on {@code session/new} and on every {@code session/prompt}.
+ * Chat with the agent about a claim: one conversation per claim, shared by everyone who may see the claim (its
+ * adjuster, and a supervisor who joins). It talks to the agent through the in-process ACP client.
+ *
+ * <p>Messages queue, one turn at a time, and each prompt carries its own sender in {@code _meta}, taken from the
+ * server's authenticated principal. When a person has allowed the decision draft, the draft joins the claim's
+ * timeline at the end of the turn: a note, not an approval.
  */
 @Service
 public class ChatService {
 
-    /** An open conversation: its record, its ACP session, and whether a turn is running. */
-    public record OpenConversation(Long conversationId, String sessionId, AtomicBoolean busy) {}
+    private static final Logger LOG = LoggerFactory.getLogger(ChatService.class);
 
-    public static class ConversationBusyException extends RuntimeException {
-
-        ConversationBusyException() {
-            super("The agent is still answering");
-        }
-    }
+    /** An open conversation: its record, its ACP session and directory, and its queue of turns. */
+    public record OpenConversation(Long conversationId, Long claimId, String sessionId, Path workingDirectory, ExecutorService turns) {}
 
     private final AcpSyncClient agent;
     private final ChatEvents events;
+    private final PermissionDesk permissions;
+    private final ClaimAccess claimAccess;
     private final ClaimRepository claimRepository;
     private final ConversationRepository conversationRepository;
+    private final ClaimNoteRepository claimNoteRepository;
     private final UserRepository userRepository;
+    private final TransactionTemplate tx;
     private final ClaimsAgentProperties properties;
-    private final Map<String, CompletableFuture<OpenConversation>> open = new ConcurrentHashMap<>();
-    private final ExecutorService turns = Executors.newVirtualThreadPerTaskExecutor();
+    private final Map<Long, CompletableFuture<OpenConversation>> open = new ConcurrentHashMap<>();
 
     public ChatService(
         AcpSyncClient agent,
         ChatEvents events,
+        PermissionDesk permissions,
+        ClaimAccess claimAccess,
         ClaimRepository claimRepository,
         ConversationRepository conversationRepository,
+        ClaimNoteRepository claimNoteRepository,
         UserRepository userRepository,
+        TransactionTemplate tx,
         ClaimsAgentProperties properties
     ) {
         this.agent = agent;
         this.events = events;
+        this.permissions = permissions;
+        this.claimAccess = claimAccess;
         this.claimRepository = claimRepository;
         this.conversationRepository = conversationRepository;
+        this.claimNoteRepository = claimNoteRepository;
         this.userRepository = userRepository;
+        this.tx = tx;
         this.properties = properties;
     }
 
-    /** Opens the actor's conversation about the claim, starting the agent for it if it is not open yet. */
+    /** Opens the claim's conversation, or joins it if it is open, and records the actor as a participant. */
     public OpenConversation open(Long claimId, Actor actor) {
-        Claim claim = visibleClaim(claimId, actor);
+        Claim claim = claimAccess.claim(claimId, actor);
         CompletableFuture<OpenConversation> started = new CompletableFuture<>();
-        CompletableFuture<OpenConversation> existing = open.putIfAbsent(key(claimId, actor), started);
+        CompletableFuture<OpenConversation> existing = open.putIfAbsent(claimId, started);
+        OpenConversation conversation;
         if (existing != null) {
-            return existing.join();
+            conversation = existing.join();
+        } else {
+            try {
+                conversation = start(claim, actor);
+                started.complete(conversation);
+            } catch (RuntimeException e) {
+                open.remove(claimId);
+                started.completeExceptionally(e);
+                throw e;
+            }
         }
-        try {
-            started.complete(start(claim, actor));
-        } catch (RuntimeException e) {
-            open.remove(key(claimId, actor));
-            started.completeExceptionally(e);
-            throw e;
-        }
-        return started.join();
+        addParticipant(conversation.conversationId(), actor);
+        return conversation;
     }
 
     public SseEmitter stream(Long claimId, Actor actor) {
         return events.subscribe(current(claimId, actor).sessionId());
     }
 
-    /** Sends a message to the agent; its answer arrives on the conversation's stream. */
+    /** Queues a message for the agent, from the actor; the answer arrives on the conversation's stream. */
     public void send(Long claimId, Actor actor, String text) {
         OpenConversation conversation = current(claimId, actor);
-        if (!conversation.busy().compareAndSet(false, true)) {
-            throw new ConversationBusyException();
-        }
         String sessionId = conversation.sessionId();
-        events.said(sessionId, actor.login(), text);
-        var request = new PromptRequest(sessionId, List.of(new TextContent(text)), ClaimsMeta.forPrompt(actor));
-        turns.execute(() -> {
+        var request = new PromptRequest(sessionId, List.of(new TextContent(text)), ClaimsMeta.from(actor));
+        conversation.turns().execute(() -> {
+            events.said(sessionId, actor.login(), text);
             try {
                 events.done(sessionId, agent.prompt(request).stopReason().value());
             } catch (RuntimeException e) {
                 events.failed(sessionId, e.getMessage());
-            } finally {
-                conversation.busy().set(false);
             }
+            recordAllowedDraft(conversation);
         });
     }
 
-    /** Ends the actor's conversation about the claim, and stops its agent CLI. */
+    /** One person's answer to a pending permission request in the claim's conversation. */
+    public void answer(Long claimId, String requestId, boolean allow, Actor actor) {
+        claimAccess.claim(claimId, actor);
+        permissions.answer(claimId, requestId, allow, actor);
+    }
+
+    /** Ends the claim's conversation for everyone, and stops its agent CLI. */
     public void close(Long claimId, Actor actor) {
-        visibleClaim(claimId, actor);
-        Optional.ofNullable(open.remove(key(claimId, actor)))
-            .map(CompletableFuture::join)
-            .ifPresent(conversation -> {
-                agent.closeSession(new CloseSessionRequest(conversation.sessionId()));
-                events.end(conversation.sessionId());
-            });
+        claimAccess.claim(claimId, actor);
+        CompletableFuture<OpenConversation> started = open.remove(claimId);
+        if (started != null) {
+            OpenConversation conversation = started.join();
+            conversation.turns().shutdownNow();
+            agent.closeSession(new CloseSessionRequest(conversation.sessionId()));
+            permissions.closed(conversation.sessionId());
+            events.end(conversation.sessionId());
+        }
     }
 
     @PreDestroy
     void stop() {
-        turns.shutdownNow();
+        open.values().forEach(started -> started.thenAccept(conversation -> conversation.turns().shutdownNow()));
     }
 
     private OpenConversation start(Claim claim, Actor actor) {
-        Path workingDirectory = properties.workRoot().resolve(claim.getClaimNumber() + "-" + UUID.randomUUID());
-        Conversation conversation = new Conversation()
-            .claim(claim)
-            .workingDirectory(workingDirectory.toAbsolutePath().toString())
-            .createdAt(Instant.now());
-        userRepository.findOneByLogin(actor.login()).ifPresent(conversation::addParticipant);
+        Path workingDirectory = properties
+            .workRoot()
+            .resolve(claim.getClaimNumber() + "-" + UUID.randomUUID())
+            .toAbsolutePath()
+            .normalize();
         var request = new NewSessionRequest(
-            conversation.getWorkingDirectory(),
+            workingDirectory.toString(),
             List.of(),
             null,
-            ClaimsMeta.forSession(claim.getClaimNumber(), actor)
+            ClaimsMeta.forSession(claim.getClaimNumber(), claim.getPolicy().getPolicyNumber(), actor)
         );
         String sessionId = agent.newSession(request).sessionId();
-        conversation = conversationRepository.save(conversation.acpSessionId(sessionId));
-        return new OpenConversation(conversation.getId(), sessionId, new AtomicBoolean());
+        Conversation conversation = conversationRepository.save(
+            new Conversation().claim(claim).workingDirectory(workingDirectory.toString()).createdAt(Instant.now()).acpSessionId(sessionId)
+        );
+        permissions.opened(sessionId, claim.getId(), workingDirectory);
+        return new OpenConversation(conversation.getId(), claim.getId(), sessionId, workingDirectory, Executors.newSingleThreadExecutor());
+    }
+
+    private void addParticipant(Long conversationId, Actor actor) {
+        tx.executeWithoutResult(status ->
+            conversationRepository
+                .findOneWithEagerRelationships(conversationId)
+                .ifPresent(conversation ->
+                    userRepository
+                        .findOneByLogin(actor.login())
+                        .ifPresent(user -> conversationRepository.save(conversation.addParticipant(user)))
+                )
+        );
+    }
+
+    /** Adds the draft a person allowed to the claim's timeline, if the file holds what they allowed. */
+    private void recordAllowedDraft(OpenConversation conversation) {
+        permissions.takeAllowedDraft(conversation.sessionId()).ifPresent(draft -> {
+            Path file = conversation.workingDirectory().resolve(WorkingDirectory.DRAFT);
+            if (!draft.content().equals(read(file))) {
+                LOG.warn("The draft in {} is not the one {} allowed; not recorded", file, draft.allowedBy());
+                return;
+            }
+            ClaimNote note = tx.execute(status ->
+                claimNoteRepository.save(
+                    new ClaimNote()
+                        .claim(claimRepository.getReferenceById(conversation.claimId()))
+                        .kind(NoteKind.AGENT_SUMMARY)
+                        .author("agent, write allowed by " + draft.allowedBy())
+                        .body(draft.content())
+                        .createdAt(Instant.now())
+                )
+            );
+            events.note(conversation.sessionId(), new ChatEvents.Note(note.getId(), note.getKind().name(), note.getAuthor()));
+        });
+    }
+
+    private static String read(Path file) {
+        try {
+            return Files.isRegularFile(file) ? Files.readString(file) : "";
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private OpenConversation current(Long claimId, Actor actor) {
-        visibleClaim(claimId, actor);
-        CompletableFuture<OpenConversation> conversation = open.get(key(claimId, actor));
+        claimAccess.claim(claimId, actor);
+        CompletableFuture<OpenConversation> conversation = open.get(claimId);
         if (conversation == null) {
             throw new NoConversationException();
         }
         return conversation.join();
-    }
-
-    /** The claim, if the actor may see it: its assigned adjuster, or a supervisor. Step 4 applies this everywhere. */
-    private Claim visibleClaim(Long claimId, Actor actor) {
-        Claim claim = claimRepository.findOneWithToOneRelationships(claimId).orElseThrow(NoConversationException::new);
-        boolean supervisor = actor.authorities().contains(AuthoritiesConstants.SUPERVISOR);
-        boolean assigned = claim.getAssignedAdjuster() != null && actor.login().equals(claim.getAssignedAdjuster().getLogin());
-        if (!supervisor && !(assigned && actor.authorities().contains(AuthoritiesConstants.ADJUSTER))) {
-            throw new AccessDeniedException("Not your claim");
-        }
-        return claim;
-    }
-
-    private static String key(Long claimId, Actor actor) {
-        return claimId + ":" + actor.login();
     }
 
     public static class NoConversationException extends RuntimeException {

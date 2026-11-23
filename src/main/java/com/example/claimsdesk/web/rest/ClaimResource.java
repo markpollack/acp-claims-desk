@@ -1,7 +1,9 @@
 package com.example.claimsdesk.web.rest;
 
+import com.example.claimsdesk.agent.Actor;
 import com.example.claimsdesk.domain.Claim;
 import com.example.claimsdesk.repository.ClaimRepository;
+import com.example.claimsdesk.security.ClaimAccess;
 import com.example.claimsdesk.service.ClaimService;
 import com.example.claimsdesk.web.rest.errors.BadRequestAlertException;
 import jakarta.validation.Valid;
@@ -15,6 +17,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import tech.jhipster.web.util.HeaderUtil;
 import tech.jhipster.web.util.ResponseUtil;
@@ -37,9 +40,12 @@ public class ClaimResource {
 
     private final ClaimRepository claimRepository;
 
-    public ClaimResource(ClaimService claimService, ClaimRepository claimRepository) {
+    private final ClaimAccess claimAccess;
+
+    public ClaimResource(ClaimService claimService, ClaimRepository claimRepository, ClaimAccess claimAccess) {
         this.claimService = claimService;
         this.claimRepository = claimRepository;
+        this.claimAccess = claimAccess;
     }
 
     /**
@@ -135,13 +141,17 @@ public class ClaimResource {
      * @return the {@link ResponseEntity} with status {@code 200 (OK)} and the list of Claims in body.
      */
     @GetMapping("")
-    public List<Claim> getAllClaims(@RequestParam(name = "eagerload", required = false, defaultValue = "true") boolean eagerload) {
+    public List<Claim> getAllClaims(
+        @RequestParam(name = "eagerload", required = false, defaultValue = "true") boolean eagerload,
+        Authentication authentication
+    ) {
         LOG.debug("REST request to get all Claims");
-        if (eagerload) {
-            return claimService.findAllWithEagerRelationships();
-        } else {
-            return claimService.findAll();
-        }
+        Actor actor = Actor.of(authentication);
+        return claimService
+            .findAllWithEagerRelationships()
+            .stream()
+            .filter(claim -> claimAccess.canSee(claim, actor))
+            .toList();
     }
 
     /**
@@ -151,10 +161,9 @@ public class ClaimResource {
      * @return the {@link ResponseEntity} with status {@code 200 (OK)} and with body the claim, or with status {@code 404 (Not Found)}.
      */
     @GetMapping("/{id}")
-    public ResponseEntity<Claim> getClaim(@PathVariable("id") Long id) {
+    public ResponseEntity<Claim> getClaim(@PathVariable("id") Long id, Authentication authentication) {
         LOG.debug("REST request to get Claim : {}", id);
-        Optional<Claim> claim = claimService.findOne(id);
-        return ResponseUtil.wrapOrNotFound(claim);
+        return ResponseEntity.ok(claimAccess.claim(id, Actor.of(authentication)));
     }
 
     /**

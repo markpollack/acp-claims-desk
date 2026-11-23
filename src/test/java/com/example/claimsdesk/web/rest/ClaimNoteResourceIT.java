@@ -13,6 +13,7 @@ import com.example.claimsdesk.domain.Claim;
 import com.example.claimsdesk.domain.ClaimNote;
 import com.example.claimsdesk.domain.enumeration.NoteKind;
 import com.example.claimsdesk.repository.ClaimNoteRepository;
+import com.example.claimsdesk.security.AuthoritiesConstants;
 import com.example.claimsdesk.service.ClaimNoteService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -40,7 +41,7 @@ import tools.jackson.databind.ObjectMapper;
 @IntegrationTest
 @ExtendWith(MockitoExtension.class)
 @AutoConfigureMockMvc
-@WithMockUser
+@WithMockUser(authorities = AuthoritiesConstants.SUPERVISOR)
 class ClaimNoteResourceIT {
 
     private static final String DEFAULT_AUTHOR = "AAAAAAAAAA";

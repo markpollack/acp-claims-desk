@@ -108,4 +108,5 @@ claims-desk:
       - com.example.claimsdesk.agent.FakeAgentCli
     work-root: target/test-conversations
     domain-dir: domain
-    start-timeout: 1m
+    turn-timeout: 1m
+    permission-timeout: 30s

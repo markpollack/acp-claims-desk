@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Button, Col, Row } from 'react-bootstrap';
 import { TextFormat } from 'react-jhipster';
 import { Link, useParams } from 'react-router';
@@ -9,6 +9,7 @@ import { APP_LOCAL_DATE_FORMAT } from 'app/config/constants';
 import { useAppDispatch, useAppSelector } from 'app/config/store';
 
 import ClaimChat from './claim-chat';
+import ClaimDecision from './claim-decision';
 import { getEntity } from './claim.reducer';
 
 export const ClaimDetail = () => {
@@ -21,6 +22,11 @@ export const ClaimDetail = () => {
   }, []);
 
   const claimEntity = useAppSelector(state => state.claim.entity);
+  const [timelineVersion, setTimelineVersion] = useState(0);
+  const refresh = () => {
+    dispatch(getEntity(id!));
+    setTimelineVersion(v => v + 1);
+  };
   return (
     <Row>
       <Col md="8">
@@ -69,6 +75,7 @@ export const ClaimDetail = () => {
           <dt>Policy</dt>
           <dd>{claimEntity.policy ? claimEntity.policy.policyNumber : ''}</dd>
         </dl>
+        {id && <ClaimDecision claimId={id} version={timelineVersion} onDecided={refresh} />}
         <Button as={Link as any} to="/claim" replace variant="info" data-cy="entityDetailsBackButton">
           <FontAwesomeIcon icon="arrow-left" /> <span className="d-none d-md-inline">Back</span>
         </Button>
@@ -77,7 +84,7 @@ export const ClaimDetail = () => {
           <FontAwesomeIcon icon="pencil-alt" /> <span className="d-none d-md-inline">Edit</span>
         </Button>
       </Col>
-      <Col md="4">{id && <ClaimChat claimId={id} />}</Col>
+      <Col md="4">{id && <ClaimChat claimId={id} onNote={refresh} />}</Col>
     </Row>
   );
 };

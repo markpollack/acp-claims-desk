@@ -14,6 +14,7 @@ import com.example.claimsdesk.domain.Policy;
 import com.example.claimsdesk.domain.PolicyHolder;
 import com.example.claimsdesk.domain.enumeration.PolicyStatus;
 import com.example.claimsdesk.repository.PolicyRepository;
+import com.example.claimsdesk.security.AuthoritiesConstants;
 import com.example.claimsdesk.service.PolicyService;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
@@ -42,7 +43,7 @@ import tools.jackson.databind.ObjectMapper;
 @IntegrationTest
 @ExtendWith(MockitoExtension.class)
 @AutoConfigureMockMvc
-@WithMockUser
+@WithMockUser(authorities = AuthoritiesConstants.SUPERVISOR)
 class PolicyResourceIT {
 
     private static final String DEFAULT_POLICY_NUMBER = "AAAAAAAAAA";

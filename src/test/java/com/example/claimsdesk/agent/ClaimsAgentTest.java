@@ -10,10 +10,11 @@ import com.agentclientprotocol.sdk.spec.AcpSchema.CloseSessionRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.NewSessionRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.PermissionSelected;
 import com.agentclientprotocol.sdk.spec.AcpSchema.PromptRequest;
+import com.agentclientprotocol.sdk.spec.AcpSchema.RequestPermissionRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.RequestPermissionResponse;
 import com.agentclientprotocol.sdk.spec.AcpSchema.TextContent;
 import com.agentclientprotocol.sdk.test.InMemoryTransportPair;
-import com.example.claimsdesk.agent.ClaimsMeta.Actor;
+import com.example.claimsdesk.agent.Actor;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -45,14 +46,23 @@ class ClaimsAgentTest {
     private AcpAgentSupport agent;
     private AcpSyncClient client;
     private final List<AgentMessageChunk> chunks = new CopyOnWriteArrayList<>();
-    private final List<String> permissionsAsked = new CopyOnWriteArrayList<>();
+    private final List<RequestPermissionRequest> permissionsAsked = new CopyOnWriteArrayList<>();
 
     @BeforeEach
     void start() {
-        var properties = new ClaimsAgentProperties(FAKE_CLI, List.of(), null, workRoot, Path.of("domain"), Duration.ofMinutes(1), null);
+        var properties = new ClaimsAgentProperties(
+            FAKE_CLI,
+            List.of(),
+            null,
+            workRoot,
+            Path.of("domain"),
+            Duration.ofMinutes(1),
+            null,
+            null
+        );
         var pair = InMemoryTransportPair.create();
         claimsAgent = new ClaimsAgent(properties);
-        agent = AcpAgentSupport.create(claimsAgent).transport(pair.agentTransport()).build();
+        agent = AcpAgentSupport.create(claimsAgent).transport(pair.agentTransport()).argumentResolver(new ActorResolver()).build();
         agent.start();
         client = AcpClient.sync(pair.clientTransport())
             .sessionUpdateHandler(notification -> {
@@ -61,8 +71,8 @@ class ClaimsAgentTest {
                 }
             })
             .requestPermissionHandler(request -> {
-                permissionsAsked.add(request.toolCall().title());
-                return new RequestPermissionResponse(new PermissionSelected(request.options().getFirst().optionId()));
+                permissionsAsked.add(request);
+                return new RequestPermissionResponse(new PermissionSelected("once"), ClaimsMeta.from(alice()));
             })
             .build();
         client.initialize();
@@ -77,8 +87,8 @@ class ClaimsAgentTest {
 
     @Test
     void metaArrivesIntactAtTheHandlersOnSessionNewAndPrompt() {
-        Map<String, Object> sessionMeta = ClaimsMeta.forSession("CLM-2026-0001", new Actor("bob", List.of("ROLE_ADJUSTER", "ROLE_USER")));
-        Map<String, Object> promptMeta = ClaimsMeta.forPrompt(new Actor("alice", List.of("ROLE_SUPERVISOR")));
+        Map<String, Object> sessionMeta = session(bob());
+        Map<String, Object> promptMeta = ClaimsMeta.from(alice());
 
         String sessionId = client
             .newSession(new NewSessionRequest(workRoot.resolve("c1").toString(), List.of(), null, sessionMeta))
@@ -94,42 +104,43 @@ class ClaimsAgentTest {
     }
 
     @Test
-    void theWorkingDirectoryHoldsThePolicyWordingAndThatClaimsFilesOnly() throws Exception {
+    void theWorkingDirectoryHoldsThePolicyWordingThePolicysScheduleAndThatClaimsFilesOnly() throws Exception {
         Path cwd = workRoot.resolve("c2");
-        String sessionId = client
-            .newSession(new NewSessionRequest(cwd.toString(), List.of(), null, ClaimsMeta.forSession("CLM-2026-0001", bob())))
-            .sessionId();
-        client.prompt(new PromptRequest(sessionId, List.of(new TextContent("What do you have?")), ClaimsMeta.forPrompt(bob())));
+        String sessionId = client.newSession(new NewSessionRequest(cwd.toString(), List.of(), null, session(bob()))).sessionId();
+        client.prompt(new PromptRequest(sessionId, List.of(new TextContent("What do you have?")), ClaimsMeta.from(bob())));
 
         try (Stream<Path> files = Files.list(cwd); Stream<Path> claimFiles = Files.list(Path.of("domain/claims/CLM-2026-0001"))) {
-            List<String> expected = Stream.concat(Stream.of("homeguard-policy-wording.md"), claimFiles.map(f -> f.getFileName().toString()))
+            List<String> expected = Stream.concat(
+                Stream.of("homeguard-policy-wording.md", "policy-schedule.md"),
+                claimFiles.map(f -> f.getFileName().toString())
+            )
                 .sorted()
                 .toList();
             assertThat(files.map(f -> f.getFileName().toString()).sorted()).containsExactlyElementsOf(expected);
             assertThat(text()).contains("Files: " + String.join(", ", expected));
             assertThat(text()).contains("Mode: default.");
+            assertThat(cwd.resolve("policy-schedule.md")).content().contains("HG-204871", "14 Alder Way", "$25,000");
         }
     }
 
     @Test
-    void aPermissionRequestFromTheCliReachesTheClientAndItsAnswerGoesBack() {
+    void aPermissionRequestCarriesTheTurnsSenderAndItsAnswerCarriesTheAnswerersAllTheWayToTheCli() {
         String sessionId = client
-            .newSession(
-                new NewSessionRequest(workRoot.resolve("c3").toString(), List.of(), null, ClaimsMeta.forSession("CLM-2026-0001", bob()))
-            )
+            .newSession(new NewSessionRequest(workRoot.resolve("c3").toString(), List.of(), null, session(bob())))
             .sessionId();
-        client.prompt(new PromptRequest(sessionId, List.of(new TextContent("Ask permission first")), ClaimsMeta.forPrompt(bob())));
+        client.prompt(new PromptRequest(sessionId, List.of(new TextContent("Please write decision-draft.md")), ClaimsMeta.from(bob())));
 
-        assertThat(permissionsAsked).containsExactly("Read ../outside.txt");
-        assertThat(text()).contains("Permission granted.");
+        assertThat(permissionsAsked)
+            .singleElement()
+            .satisfies(request -> assertThat(ClaimsMeta.actor(request.meta())).isEqualTo(bob()));
+        assertThat(text()).contains("Sender: bob.").contains("Write once by alice.");
+        assertThat(chunks.getLast().meta()).containsEntry("permission/answer", ClaimsMeta.from(alice()));
     }
 
     @Test
     void closingTheSessionStopsTheCli() {
         String sessionId = client
-            .newSession(
-                new NewSessionRequest(workRoot.resolve("c4").toString(), List.of(), null, ClaimsMeta.forSession("CLM-2026-0001", bob()))
-            )
+            .newSession(new NewSessionRequest(workRoot.resolve("c4").toString(), List.of(), null, session(bob())))
             .sessionId();
         assertThat(fakeClis()).isEqualTo(1);
 
@@ -140,12 +151,20 @@ class ClaimsAgentTest {
 
     @Test
     void aSessionWithoutAClaimNumberIsRefused() {
-        var request = new NewSessionRequest(workRoot.resolve("c5").toString(), List.of(), null, ClaimsMeta.forPrompt(bob()));
+        var request = new NewSessionRequest(workRoot.resolve("c5").toString(), List.of(), null, ClaimsMeta.from(bob()));
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> client.newSession(request)).hasMessageContaining(ClaimsMeta.CLAIM);
+    }
+
+    private static Map<String, Object> session(Actor actor) {
+        return ClaimsMeta.forSession("CLM-2026-0001", "HG-204871", actor);
     }
 
     private static Actor bob() {
         return new Actor("bob", List.of("ROLE_ADJUSTER"));
+    }
+
+    private static Actor alice() {
+        return new Actor("alice", List.of("ROLE_SUPERVISOR"));
     }
 
     private String text() {
