@@ -11,6 +11,7 @@ an adjuster's desk where chat with an agent is central.
 
 It starts as a Spring Boot app generated with JHipster, then ports to Quarkus and Micronaut.
 
-Status: planning. The domain and the gaps it explores are in `GAPS.md` as they are found.
+Status: planning. The domain is in [`domain/`](domain/README.md) and [`claims.jdl`](claims.jdl), for review; the gaps
+the app explores are in `GAPS.md` as they are found.
 
 Synthetic data only.

@@ -1,0 +1,115 @@
+/*
+ * ACP claims desk: the domain of a small home-insurance claims desk (synthetic data only).
+ *
+ * A PolicyHolder holds a Policy; the Policy's Coverages give a limit per peril, and its wording (a Markdown file,
+ * see domain/policy/) holds the rules the agent reads: covered perils, exclusions, the deductible and the
+ * policyholder's obligations. A Claim is made against a Policy and assigned to one adjuster (a JHipster User). Its
+ * Evidence rows describe files that live in the claim's directory (see domain/claims/), and its ClaimNotes are the
+ * timeline that people and the agent add to. A Conversation is one chat with the agent about one claim: who takes
+ * part, which ACP session carries it, and which working directory the agent CLI may read.
+ *
+ * Roles (ROLE_ADJUSTER, ROLE_SUPERVISOR) and the sample users are not part of the JDL; see domain/README.md.
+ * Generator: generator-jhipster 9.4.0 under Node 22, React client, H2 for dev, PostgreSQL for prod.
+ */
+
+application {
+  config {
+    baseName claimsdesk
+    applicationType monolith
+    packageName com.example.claimsdesk
+    authenticationType jwt
+    databaseType sql
+    devDatabaseType h2Disk
+    prodDatabaseType postgresql
+    buildTool maven
+    clientFramework react
+    enableTranslation false
+    cacheProvider no
+    enableHibernateCache false
+    serverPort 8080
+  }
+  entities *
+}
+
+enum PolicyStatus { ACTIVE, LAPSED, CANCELLED }
+enum Peril { WATER, FIRE, STORM, THEFT }
+enum ClaimStatus { SUBMITTED, IN_REVIEW, NEEDS_INFO, APPROVED, DENIED, PAID }
+enum EvidenceKind { INTAKE_NOTE, STATEMENT, REPORT, PHOTO, INVOICE, ESTIMATE }
+enum NoteKind { NOTE, AGENT_SUMMARY, DECISION, INFO_REQUEST }
+
+/** Who is insured. */
+entity PolicyHolder {
+  name String required
+  email String required unique
+  phone String
+}
+
+/** The contract. Its rules are in the wording file, which is copied into each conversation's directory. */
+entity Policy {
+  policyNumber String required unique
+  status PolicyStatus required
+  startDate LocalDate required
+  endDate LocalDate required
+  deductible BigDecimal required min(0)
+  wordingFile String required
+}
+
+/** What the policy pays for one peril, at most, per claim. A peril with no Coverage is not covered. */
+entity Coverage {
+  peril Peril required
+  coverageLimit BigDecimal required min(0)
+}
+
+/** The case being worked. */
+entity Claim {
+  claimNumber String required unique
+  status ClaimStatus required
+  peril Peril required
+  lossDate LocalDate required
+  reportedDate LocalDate required
+  description TextBlob required
+  amountClaimed BigDecimal required min(0)
+  amountApproved BigDecimal min(0)
+}
+
+/** Proof of the loss. The file itself lives in the claim's directory, under fileName. */
+entity Evidence {
+  kind EvidenceKind required
+  fileName String required
+  description String
+  uploadedAt Instant required
+}
+
+/** The claim's timeline: notes by people, and summaries, drafts and decisions by the agent. */
+entity ClaimNote {
+  author String required
+  kind NoteKind required
+  body TextBlob required
+  createdAt Instant required
+}
+
+/** One chat with the agent about one claim: its participants, its ACP session and its working directory. */
+entity Conversation {
+  acpSessionId String unique
+  workingDirectory String required
+  createdAt Instant required
+}
+
+relationship OneToMany {
+  PolicyHolder{policy} to Policy{policyHolder(name) required}
+  Policy{coverage} to Coverage{policy(policyNumber) required}
+  Policy{claim} to Claim{policy(policyNumber) required}
+  Claim{evidence} to Evidence{claim(claimNumber) required}
+  Claim{note} to ClaimNote{claim(claimNumber) required}
+  Claim{conversation} to Conversation{claim(claimNumber) required}
+}
+
+relationship ManyToOne {
+  Claim{assignedAdjuster(login)} to User with builtInEntity
+}
+
+relationship ManyToMany {
+  Conversation{participant(login)} to User with builtInEntity
+}
+
+service * with serviceClass
