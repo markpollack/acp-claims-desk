@@ -6,9 +6,10 @@ import { Nav, Navbar } from 'react-bootstrap';
 import LoadingBar, { LoadingBarRef } from 'react-top-loading-bar';
 
 import { useAppSelector } from 'app/config/store';
+import { deskRole, firstName } from 'app/shared/util/claims-desk';
 import { AccountMenu, AdminMenu, EntitiesMenu } from '../menus';
 
-import { Brand, Home } from './header-components';
+import { Brand, ClaimsLink, Home, Me } from './header-components';
 
 export interface IHeaderProps {
   isAuthenticated: boolean;
@@ -21,6 +22,8 @@ export interface IHeaderProps {
 const Header = (props: IHeaderProps) => {
   const loadingBarRef = useRef<LoadingBarRef>(null);
   const loadingCount = useAppSelector(state => state.loadingBar.count);
+  const account = useAppSelector(state => state.authentication.account);
+  const role = deskRole(account);
 
   useEffect(() => {
     if (loadingCount > 0) {
@@ -44,12 +47,16 @@ const Header = (props: IHeaderProps) => {
       {renderDevRibbon()}
       <LoadingBar ref={loadingBarRef} className="loading-bar" color="#009cd8" />
       <Navbar data-cy="navbar" data-bs-theme="dark" expand="md" fixed="top" className="jh-navbar" collapseOnSelect>
-        <Navbar.Toggle aria-controls="header-tabs" aria-label="Menu" />
         <Brand />
+        <Navbar.Toggle aria-controls="header-tabs" aria-label="Menu" />
         <Navbar.Collapse id="header-tabs">
-          <Nav className="ms-auto">
+          <Nav className="me-auto">
             <Home />
-            {props.isAuthenticated && <EntitiesMenu />}
+            {props.isAuthenticated && role && <ClaimsLink supervisor={role === 'Supervisor'} />}
+          </Nav>
+          <Nav className="align-items-md-center">
+            {props.isAuthenticated && account?.login && <Me name={firstName(account)} role={role} />}
+            {props.isAuthenticated && (props.isAdmin || role === 'Supervisor') && <EntitiesMenu />}
             {props.isAuthenticated && props.isAdmin && (
               <AdminMenu showOpenAPI={props.isOpenAPIEnabled} showDatabase={!props.isInProduction} />
             )}
