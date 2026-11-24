@@ -175,3 +175,228 @@ $cd-navy: #14213d;
   justify-content: center;
   flex: none;
 }
+
+// The claim page and its conversation.
+.cd-claim-title {
+  font-size: 1.85rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.cd-side-card {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cd-amount-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.92rem;
+  b {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.cd-amount-total {
+  border-top: 1px solid $cd-soft-line;
+  padding-top: 10px;
+}
+
+.cd-note-box {
+  font-size: 0.85rem;
+  background: #f6f7f9;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.cd-prose {
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+.cd-plain {
+  white-space: pre-wrap;
+}
+
+.cd-min-0 {
+  min-width: 0;
+}
+
+.cd-tag {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: $cd-grey-ink;
+  background: $cd-grey-tint;
+  border-radius: 6px;
+  padding: 2px 6px;
+  flex: none;
+}
+
+.cd-evidence-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.9rem;
+  padding: 6px 0;
+  border-bottom: 1px solid #f0f1f4;
+  &:last-child {
+    border-bottom: 0;
+  }
+}
+
+.cd-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.92rem;
+}
+
+.cd-conversation {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cd-conversation-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid $cd-soft-line;
+}
+
+.cd-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 20px;
+  min-height: 320px;
+  max-height: 68vh;
+  overflow-y: auto;
+}
+
+.cd-conversation-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 20px 20px;
+}
+
+.cd-message {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.cd-who {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.875rem;
+}
+
+.cd-message-body {
+  font-size: 0.95rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  p {
+    margin: 0 0 8px;
+  }
+  p:last-child {
+    margin-bottom: 0;
+  }
+  ul,
+  ol {
+    margin: 4px 0 8px;
+    padding-left: 20px;
+  }
+  li {
+    margin: 3px 0;
+  }
+  pre {
+    white-space: pre-wrap;
+  }
+}
+
+button.cd-tool {
+  cursor: pointer;
+  text-align: left;
+  &:hover {
+    border-color: $cd-blue;
+  }
+}
+
+.cd-tool-list {
+  font-size: 0.85rem;
+  line-height: 1.6;
+  padding-left: 4px;
+}
+
+.cd-permission {
+  padding: 12px 14px;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cd-start-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 20px 8px 8px;
+}
+
+.cd-start-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.cd-start {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  padding: 14px 16px;
+  background: #fff;
+  border: 1px solid $cd-line;
+  border-radius: 12px;
+  color: $cd-ink;
+  &:hover,
+  &:focus-visible {
+    border-color: $cd-blue;
+  }
+  &.flagged {
+    border-color: $cd-amber-line;
+    background: $cd-amber-bg;
+  }
+}
+
+.cd-composer {
+  border: 1px solid #d5d9e0;
+  border-radius: 12px;
+  background: #fff;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  &:focus-within {
+    border-color: $cd-blue;
+  }
+  textarea {
+    border: 0;
+    padding: 0;
+    resize: none;
+    box-shadow: none;
+    &:focus {
+      box-shadow: none;
+    }
+  }
+}

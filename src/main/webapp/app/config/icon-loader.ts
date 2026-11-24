@@ -33,6 +33,11 @@ import {
   faUsers,
   faUsersCog,
   faWrench,
+  // The claim page and its conversation
+  faFileLines,
+  faPen,
+  faRobot,
+  faShieldHalved,
 } from '@fortawesome/free-solid-svg-icons';
 
 export const loadIcons = () => {
@@ -70,5 +75,9 @@ export const loadIcons = () => {
     faUsers,
     faUsersCog,
     faWrench,
+    faFileLines,
+    faPen,
+    faRobot,
+    faShieldHalved,
   );
 };
