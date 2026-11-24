@@ -2,13 +2,15 @@
 @import 'bootstrap-variables';
 // Import Bootstrap source files from node_modules
 @import 'bootstrap/scss/bootstrap';
+// The claims desk's shared classes: cards, badges, avatars, conversation pieces
+@import 'shared/claims-desk';
 body {
-  background: #fafafa;
+  background: #f4f5f7;
   margin: 0;
 }
 
 a {
-  color: #533f03;
+  color: #1f5fbf;
   font-weight: bold;
 }
 

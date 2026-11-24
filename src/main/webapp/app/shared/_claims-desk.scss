@@ -1,0 +1,177 @@
+// The claims desk's look, from the accepted mock-up (steward: plans/design/mockup-2026-11-24/, pattern sheet).
+// Shared by the claim page, its conversation, the home page and the claims list. Prefix: cd-.
+
+$cd-ink: #1b1f24;
+$cd-muted: #5b6470;
+$cd-line: #e1e4e9;
+$cd-soft-line: #eef0f3;
+$cd-blue: #1f5fbf;
+$cd-blue-dark: #174a96;
+$cd-blue-tint: #e8eef9;
+$cd-amber-tint: #fff1d6;
+$cd-amber-ink: #8a4b00;
+$cd-amber-line: #f1d9a8;
+$cd-amber-bg: #fffbf2;
+$cd-green-tint: #e3f2ea;
+$cd-green-ink: #1e6b3e;
+$cd-red-tint: #fbe4e4;
+$cd-red-ink: #9b1c1c;
+$cd-grey-tint: #eef0f3;
+$cd-grey-ink: #4a525e;
+$cd-navy: #14213d;
+
+.cd-card {
+  background: #fff;
+  border: 1px solid $cd-line;
+  border-radius: 12px;
+}
+
+.cd-muted {
+  color: $cd-muted;
+}
+
+.cd-section-title {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: $cd-muted;
+}
+
+// Status and state badges: text always says the state, colour only supports it.
+.cd-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  &.review {
+    background: $cd-blue-tint;
+    color: $cd-blue-dark;
+  }
+  &.wait {
+    background: $cd-amber-tint;
+    color: $cd-amber-ink;
+  }
+  &.ok {
+    background: $cd-green-tint;
+    color: $cd-green-ink;
+  }
+  &.no {
+    background: $cd-red-tint;
+    color: $cd-red-ink;
+  }
+  &.none {
+    background: $cd-grey-tint;
+    color: $cd-grey-ink;
+  }
+}
+
+// Initials avatars; the agent's is a dark rounded square.
+.cd-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 0.8125rem;
+  flex: none;
+  background: $cd-blue-tint;
+  color: $cd-blue-dark;
+  &.supervisor {
+    background: #f3e1f2;
+    color: #7a2e74;
+  }
+  &.agent {
+    background: $cd-navy;
+    color: #fff;
+    border-radius: 9px;
+  }
+}
+
+.cd-agent-badge {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: $cd-navy;
+  background: #e4e8f0;
+  border-radius: 5px;
+  padding: 1px 6px;
+}
+
+// A folded row for the agent's tool calls.
+.cd-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: $cd-grey-ink;
+  background: #f6f7f9;
+  border: 1px solid #e7e9ed;
+  border-radius: 8px;
+  padding: 6px 10px;
+  max-width: 100%;
+}
+
+// A centred line between rules: "Alice joined · 10:02".
+.cd-event {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8125rem;
+  color: $cd-muted;
+  text-align: center;
+  &::before,
+  &::after {
+    content: '';
+    flex: 1 1 40px;
+    height: 1px;
+    background: #e7e9ed;
+  }
+}
+
+// Something added to the claim, such as the decision draft.
+.cd-result {
+  border: 1px solid #cfdaee;
+  background: #f5f8fd;
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+
+// Something waiting for a person.
+.cd-waiting {
+  border: 1px solid $cd-amber-line;
+  background: $cd-amber-bg;
+  border-radius: 12px;
+}
+
+// Task cards on the home page.
+.cd-task {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+  text-decoration: none;
+  color: $cd-ink;
+  font-weight: normal;
+  &:hover {
+    border-color: $cd-blue;
+    color: $cd-ink;
+  }
+}
+
+.cd-icon-tile {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
