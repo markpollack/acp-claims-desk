@@ -1,87 +1,103 @@
 import './home.scss';
 
-import React from 'react';
-import { Alert, Col, Row } from 'react-bootstrap';
+import React, { useEffect, useMemo } from 'react';
 import { Link } from 'react-router';
 
-import { useAppSelector } from 'app/config/store';
+import { useAppDispatch, useAppSelector } from 'app/config/store';
+import { getEntities } from 'app/entities/claim/claim.reducer';
+import { useWaitingClaims } from 'app/entities/claim/claim-waiting';
+import ClaimsTable from 'app/entities/claim/claims-table';
+import { deskRole, firstName, greeting } from 'app/shared/util/claims-desk';
+
+import { summaryLine } from './home-summary';
+import TaskCards, { adjusterTasks, supervisorTasks } from './task-cards';
+import WaitingStrip from './waiting-strip';
+
+/** Signed in, on the desk: the greeting, common tasks, what is waiting, and the person's claims. */
+const DeskHome = ({ account, supervisor }: { account: any; supervisor: boolean }) => {
+  const dispatch = useAppDispatch();
+  const claims = useAppSelector(state => state.claim.entities);
+  const loading = useAppSelector(state => state.claim.loading);
+  const { waiting } = useWaitingClaims(true);
+  const waitingIds = useMemo(() => new Set(waiting.map(w => w.claimId)), [waiting]);
+
+  useEffect(() => {
+    dispatch(getEntities({}));
+  }, []);
+
+  const tasks = supervisor ? supervisorTasks() : adjusterTasks(claims);
+  const listTitle = supervisor ? "Your team's claims" : 'My claims';
+
+  return (
+    <div className="cd-home">
+      <section className="cd-home-intro">
+        <h1 className="cd-home-greeting">
+          {greeting()}, {firstName(account)}. What are we working on today?
+        </h1>
+        <p className="cd-muted cd-home-summary" data-cy="homeSummary">
+          {loading && claims.length === 0 ? ' ' : summaryLine(claims, waiting.length, supervisor)}
+        </p>
+      </section>
+
+      <TaskCards tasks={tasks} />
+
+      <WaitingStrip waiting={waiting} claims={claims} />
+
+      <section id="claims" className="cd-home-claims" aria-labelledby="home-claims-title">
+        <h2 id="home-claims-title" className="cd-home-claims-title">
+          {listTitle}
+        </h2>
+        {claims.length > 0 ? (
+          <ClaimsTable claims={claims} waitingIds={waitingIds} viewerLogin={account?.login} team={supervisor} />
+        ) : (
+          !loading && <p className="cd-muted">{supervisor ? 'Your team has no claims.' : 'No claims are assigned to you.'}</p>
+        )}
+      </section>
+    </div>
+  );
+};
+
+/** Signed in without an adjuster or supervisor role (admin, user): no claims to show. */
+const PlainHome = ({ account }: { account: any }) => (
+  <div className="cd-home">
+    <section className="cd-home-intro">
+      <h1 className="cd-home-greeting">
+        {greeting()}, {firstName(account)}.
+      </h1>
+      <p className="cd-muted cd-home-summary">
+        You are signed in as {account.login}. Claims are shown to adjusters and supervisors; this account is neither, so it reaches no
+        claims.
+      </p>
+    </section>
+  </div>
+);
+
+/** Signed out: a sign-in prompt. */
+const SignedOutHome = () => (
+  <div className="cd-home">
+    <section className="cd-home-intro">
+      <h1 className="cd-home-greeting">Claims Desk</h1>
+      <p className="cd-muted cd-home-summary">Sign in to work on your claims.</p>
+      <div>
+        <Link to="/login" className="btn btn-primary" data-cy="homeSignIn">
+          Sign in
+        </Link>
+      </div>
+    </section>
+  </div>
+);
 
 export const Home = () => {
   const account = useAppSelector(state => state.authentication.account);
 
-  return (
-    <Row>
-      <Col md="3" className="pad">
-        <span className="hipster rounded" />
-      </Col>
-      <Col md="9">
-        <h1 className="display-4">Welcome, Java Hipster!</h1>
-        <p className="lead">This is your homepage</p>
-        {account?.login ? (
-          <div>
-            <Alert variant="success">You are logged in as user &quot;{account.login}&quot;.</Alert>
-          </div>
-        ) : (
-          <div>
-            <Alert variant="warning">
-              If you want to
-              <span>&nbsp;</span>
-              <Link to="/login" className="alert-link">
-                sign in
-              </Link>
-              , you can try the default accounts:
-              <br />- Administrator (login=&quot;admin&quot; and password=&quot;admin&quot;) <br />- User (login=&quot;user&quot; and
-              password=&quot;user&quot;).
-            </Alert>
-
-            <Alert variant="warning">
-              You don&apos;t have an account yet?&nbsp;
-              <Link to="/account/register" className="alert-link">
-                Register a new account
-              </Link>
-            </Alert>
-          </div>
-        )}
-        <p>If you have any questions on JHipster:</p>
-
-        <ul>
-          <li>
-            <a href="https://www.jhipster.tech/" target="_blank" rel="noopener noreferrer">
-              JHipster homepage
-            </a>
-          </li>
-          <li>
-            <a href="https://stackoverflow.com/tags/jhipster/info" target="_blank" rel="noopener noreferrer">
-              JHipster on Stack Overflow
-            </a>
-          </li>
-          <li>
-            <a href="https://github.com/jhipster/generator-jhipster/issues?state=open" target="_blank" rel="noopener noreferrer">
-              JHipster bug tracker
-            </a>
-          </li>
-          <li>
-            <a href="https://gitter.im/jhipster/generator-jhipster" target="_blank" rel="noopener noreferrer">
-              JHipster public chat room
-            </a>
-          </li>
-          <li>
-            <a href="https://twitter.com/jhipster" target="_blank" rel="noopener noreferrer">
-              follow @jhipster on Twitter
-            </a>
-          </li>
-        </ul>
-
-        <p>
-          If you like JHipster, don&apos;t forget to give us a star on{' '}
-          <a href="https://github.com/jhipster/generator-jhipster" target="_blank" rel="noopener noreferrer">
-            GitHub
-          </a>
-          !
-        </p>
-      </Col>
-    </Row>
-  );
+  if (!account?.login) {
+    return <SignedOutHome />;
+  }
+  const role = deskRole(account);
+  if (!role) {
+    return <PlainHome account={account} />;
+  }
+  return <DeskHome account={account} supervisor={role === 'Supervisor'} />;
 };
 
 export default Home;

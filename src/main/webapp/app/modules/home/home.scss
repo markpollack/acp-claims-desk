@@ -1,10 +1,118 @@
 /* ==========================================================================
-Main page styles
+Home: greeting, common tasks, what is waiting, and the person's claims.
+Look from the accepted mock-up (steward: plans/design/mockup-2026-11-24/Main.dc.html, Home-Alice.dc.html).
 ========================================================================== */
-.hipster {
-  display: inline-block;
-  width: 100%;
-  height: 497px;
-  background: url('/content/images/jhipster_family_member_0.svg') no-repeat center top;
-  background-size: contain;
+.cd-home {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 1.5rem 0.5rem 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2.25rem;
+}
+
+.cd-home-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.cd-home-greeting {
+  margin: 0;
+  font-size: clamp(1.75rem, 3vw, 2.375rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.cd-home-summary {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+
+.cd-task-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1rem;
+}
+
+.cd-task {
+  min-height: 150px;
+}
+
+.cd-task-title {
+  font-weight: 600;
+  font-size: 1.0625rem;
+}
+
+.cd-task-line {
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.cd-task-target {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: #1f5fbf;
+}
+
+.cd-tint-blue {
+  background: #e8eef9;
+  color: #1f5fbf;
+}
+
+.cd-tint-green {
+  background: #e3f2ea;
+  color: #1e7b4a;
+}
+
+.cd-tint-amber {
+  background: #fff1d6;
+  color: #8a4b00;
+}
+
+.cd-tint-purple {
+  background: #f3e1f2;
+  color: #7a2e74;
+}
+
+.cd-waiting-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.cd-waiting-card {
+  padding: 18px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  .cd-icon-tile {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+.cd-waiting-text {
+  flex: 1 1 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cd-waiting-link {
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.cd-home-claims {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.cd-home-claims-title {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 700;
 }

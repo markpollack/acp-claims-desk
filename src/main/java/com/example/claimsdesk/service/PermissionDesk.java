@@ -13,12 +13,14 @@ import com.example.claimsdesk.agent.WorkingDirectory;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -129,6 +131,14 @@ public class PermissionDesk {
             new ChatEvents.Permission(requestId, null, null, allow ? "allowed" : "rejected", actor.login())
         );
         request.answer().complete(answer(allow ? request.allowOnce() : request.rejectOnce(), actor));
+    }
+
+    /**
+     * The claims whose conversation has a request waiting for a person's answer. Read only: it decides nothing and
+     * answers nothing; the caller still checks who may see each claim.
+     */
+    public Set<Long> claimsWithPendingRequests() {
+        return pending.values().stream().map(Pending::claimId).collect(Collectors.toUnmodifiableSet());
     }
 
     /** The draft write allowed in this conversation since the last call, if any. */

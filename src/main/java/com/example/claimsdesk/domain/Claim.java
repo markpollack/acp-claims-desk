@@ -85,7 +85,7 @@ public class Claim implements Serializable {
 
     @ManyToOne(optional = false)
     @NotNull
-    @JsonIgnoreProperties(value = { "coverages", "claims", "policyHolder" }, allowSetters = true)
+    @JsonIgnoreProperties(value = { "coverages", "claims" }, allowSetters = true)
     private Policy policy;
 
     // jhipster-needle-entity-add-field - JHipster will add fields here
