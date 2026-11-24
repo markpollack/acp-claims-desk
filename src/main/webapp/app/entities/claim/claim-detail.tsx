@@ -10,7 +10,7 @@ import { type IClaimNote } from 'app/shared/model/claim-note.model';
 
 import { getEntity } from './claim.reducer';
 import { AmountsCard, EvidenceCard, type Particulars, PeopleCard, RecordApproval, WhatHappenedCard } from './workspace/claim-cards';
-import { PERIL_WORDS, STATUS_WORDS, displayName, lossAndReport } from './workspace/claim-words';
+import { displayName, lossAndReport, perilWords, statusPill, statusWords } from './workspace/claim-words';
 import Conversation from './workspace/conversation';
 import { type Person } from './workspace/thread';
 import { type Names } from './workspace/thread-view';
@@ -74,7 +74,6 @@ export const ClaimDetail = () => {
     return loading ? <div className="cd-muted p-4">Loading the claim…</div> : <Alert variant="warning">This claim is not available.</Alert>;
   }
 
-  const status = STATUS_WORDS[claim.status ?? ''] ?? { label: claim.status ?? '', tone: 'none' };
   const adjuster = claim.assignedAdjuster;
   const facts = [
     particulars?.policyHolder,
@@ -93,10 +92,10 @@ export const ClaimDetail = () => {
       </nav>
       <header className="d-flex flex-wrap align-items-center gap-3">
         <h1 className="cd-claim-title m-0" data-cy="claimDetailsHeading">
-          {claim.claimNumber} · {PERIL_WORDS[claim.peril ?? ''] ?? claim.peril}
+          {claim.claimNumber} · {perilWords(claim.peril)}
         </h1>
-        <span className={`cd-pill ${status.tone}`} data-cy="claimStatus">
-          {status.label}
+        <span className={`cd-pill ${statusPill(claim.status)}`} data-cy="claimStatus">
+          {statusWords(claim.status)}
         </span>
         {supervisor && (
           <Button as={Link as any} to={`/claim/${claim.id}/edit`} variant="outline-secondary" size="sm" className="ms-auto">

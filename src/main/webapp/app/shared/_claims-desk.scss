@@ -20,6 +20,13 @@ $cd-grey-tint: #eef0f3;
 $cd-grey-ink: #4a525e;
 $cd-navy: #14213d;
 
+// The desk's own pages (home, claims list, claim page) stand on the grey page in one column, as in the mock-up.
+.cd-page {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 0.75rem 1rem 1.5rem;
+}
+
 .cd-card {
   background: #fff;
   border: 1px solid $cd-line;

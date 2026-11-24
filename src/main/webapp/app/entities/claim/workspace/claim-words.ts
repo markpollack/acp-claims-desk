@@ -2,14 +2,11 @@ import dayjs from 'dayjs';
 
 import { type IClaim } from 'app/shared/model/claim.model';
 
-/** The claim page's words for the claim's codes, and its money, dates and names, in one place. */
-
-export const PERIL_WORDS: Record<string, string> = {
-  WATER: 'Water damage',
-  FIRE: 'Fire damage',
-  STORM: 'Storm damage',
-  THEFT: 'Theft',
-};
+/**
+ * The claim page's own words: limits, evidence kinds, dates and names. Perils, statuses and money come from the desk's
+ * shared words, `app/shared/util/claims-desk`, so the home page, the list and the claim page read the same.
+ */
+export { money, perilWords, statusPill, statusWords } from 'app/shared/util/claims-desk';
 
 /** The peril's limit as the policy names it: "Fire limit". */
 export const PERIL_LIMIT_WORDS: Record<string, string> = {
@@ -19,15 +16,6 @@ export const PERIL_LIMIT_WORDS: Record<string, string> = {
   THEFT: 'Theft limit',
 };
 
-export const STATUS_WORDS: Record<string, { label: string; tone: 'review' | 'wait' | 'ok' | 'no' | 'none' }> = {
-  SUBMITTED: { label: 'Submitted', tone: 'none' },
-  IN_REVIEW: { label: 'In review', tone: 'review' },
-  NEEDS_INFO: { label: 'Needs information', tone: 'wait' },
-  APPROVED: { label: 'Approved', tone: 'ok' },
-  DENIED: { label: 'Denied', tone: 'no' },
-  PAID: { label: 'Paid', tone: 'ok' },
-};
-
 export const EVIDENCE_KIND_WORDS: Record<string, string> = {
   INTAKE_NOTE: 'Note',
   STATEMENT: 'Statement',
@@ -35,16 +23,6 @@ export const EVIDENCE_KIND_WORDS: Record<string, string> = {
   PHOTO: 'Photo',
   INVOICE: 'Invoice',
   ESTIMATE: 'Estimate',
-};
-
-const wholeDollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
-const dollarsAndCents = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 });
-
-/** "$38,500", or "$12.50" when there are cents. */
-export const money = (amount: number | null | undefined): string => {
-  if (amount == null) return '';
-  const value = Number(amount);
-  return Number.isInteger(value) ? wholeDollars.format(value) : dollarsAndCents.format(value);
 };
 
 /** "8 Nov 2026". */

@@ -4,7 +4,7 @@ import 'app/config/dayjs';
 
 import React, { useEffect } from 'react';
 import { Card } from 'react-bootstrap';
-import { BrowserRouter } from 'react-router';
+import { BrowserRouter, useLocation } from 'react-router';
 
 import { ToastContainer } from 'react-toastify';
 
@@ -19,6 +19,15 @@ import { getProfile } from 'app/shared/reducers/application-profile';
 import { getSession } from 'app/shared/reducers/authentication';
 
 const baseHref = document.querySelector('base')!.getAttribute('href')!.replace(/\/$/, '');
+
+/** The home page, the claims list and a claim's page bring their own cards; they sit straight on the grey page. */
+const OWN_CARDS = /^\/(claim(\/\d+)?\/?)?$/;
+
+/** The generated pages keep JHipster's white card; the desk's own pages stand on the page, as in the mock-up. */
+const PageFrame = ({ children }: { children: React.ReactNode }) => {
+  const { pathname } = useLocation();
+  return OWN_CARDS.test(pathname) ? <div className="cd-page">{children}</div> : <Card className="jh-card">{children}</Card>;
+};
 
 export const App = () => {
   const dispatch = useAppDispatch();
@@ -49,11 +58,11 @@ export const App = () => {
           />
         </ErrorBoundary>
         <div className="container-fluid view-container" id="app-view-container">
-          <Card className="jh-card">
+          <PageFrame>
             <ErrorBoundary>
               <AppRoutes />
             </ErrorBoundary>
-          </Card>
+          </PageFrame>
           <Footer />
         </div>
       </div>
