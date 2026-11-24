@@ -55,7 +55,7 @@ describe('the thread', () => {
       />,
     );
     expect(refused.getByText('Refused by the server')).toBeTruthy();
-    expect(refused.getByText(/The server refused this write/)).toBeTruthy();
+    expect(refused.getByText(/The server refused this request/)).toBeTruthy();
   });
 
   it('folds tool calls into one line and shows their files on request', () => {

@@ -100,7 +100,8 @@ export const PermissionCard = ({
       {what && <div className="cd-muted small">{what}</div>}
       {request.status === 'refused' && (
         <div className="small">
-          The server refused this write: the agent may write only the decision draft, in this claim&apos;s folder.
+          The server refused this request: the agent may read the claim&apos;s files and write only the decision draft, in this claim&apos;s
+          folder.
         </div>
       )}
       {request.status === 'pending' && (

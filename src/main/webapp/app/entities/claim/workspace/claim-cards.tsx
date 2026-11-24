@@ -113,7 +113,7 @@ export const RecordApproval = ({ claimId, onDecided }: { claimId: string | numbe
           <Form.Control
             value={amount}
             onChange={e => setAmount(e.target.value)}
-            placeholder="amount payable"
+            placeholder="Amount"
             aria-label="Amount to approve"
             data-cy="approvalAmount"
           />
