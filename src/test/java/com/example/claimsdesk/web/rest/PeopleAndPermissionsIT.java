@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.claimsdesk.IntegrationTest;
+import com.example.claimsdesk.domain.Authority;
 import com.example.claimsdesk.domain.Claim;
 import com.example.claimsdesk.domain.ClaimNote;
 import com.example.claimsdesk.domain.Conversation;
@@ -312,6 +313,75 @@ class PeopleAndPermissionsIT {
             .andExpect(jsonPath("$.amountApproved").doesNotExist());
     }
 
+    // 5. The claim page: server times on every event, who is here, and the amounts the code computes.
+
+    @Test
+    void everyEventCarriesTheServerTimeAndEachPageSeesWhoIsHere() throws Exception {
+        mvc.perform(post(chat(fire, "")).with(bob())).andExpect(status().isOk());
+        mvc.perform(post(chat(fire, "")).with(alice())).andExpect(status().isOk());
+        MvcResult bobs = stream(fire, bob());
+        MvcResult alices = stream(fire, alice());
+
+        String events = waitFor(bobs, "\"login\":\"alice\",\"here\"");
+        assertThat(events)
+            .contains("event:joined")
+            .contains("\"here\":[{\"login\":\"alice\",\"role\":\"supervisor\"},{\"login\":\"bob\",\"role\":\"adjuster\"}]");
+        assertThat(waitFor(alices, "\"login\":\"alice\",\"here\""))
+            .as("alice's page replays bob's arrival")
+            .contains("\"login\":\"bob\",\"here\":[{\"login\":\"bob\"");
+
+        send(fire, bob(), "Is this covered?");
+        events = waitFor(bobs, "event:done");
+        List<String> data = events
+            .lines()
+            .filter(line -> line.startsWith("data:"))
+            .toList();
+        assertThat(data).hasSizeGreaterThan(4);
+        assertThat(data).allSatisfy(line -> assertThat(line).containsPattern("^data:\\{\"at\":\"\\d{4}-\\d{2}-\\d{2}T"));
+
+        alices.getRequest().getAsyncContext().complete();
+        assertThat(waitFor(bobs, "event:left")).contains("\"login\":\"alice\",\"here\":[{\"login\":\"bob\",\"role\":\"adjuster\"}]");
+    }
+
+    @Test
+    void theClaimPageShowsThePayableMaximumTheCodeComputesOnlyToPeopleWhoMaySeeTheClaim() throws Exception {
+        mvc.perform(post(chat(fire, "")).with(alice())).andExpect(status().isOk());
+
+        mvc.perform(get(particulars(fire)).with(bob()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.policyHolder").value("Grace Lin"))
+            .andExpect(jsonPath("$.amounts.claimed").value(38500))
+            .andExpect(jsonPath("$.amounts.deductible").value(1000))
+            .andExpect(jsonPath("$.amounts.peril").value("FIRE"))
+            .andExpect(jsonPath("$.amounts.perilLimit").value(150000))
+            .andExpect(jsonPath("$.amounts.payableMaximum").value(37500))
+            .andExpect(jsonPath("$.amounts.approved").doesNotExist())
+            .andExpect(jsonPath("$.amounts.adjusterLimit").value(10000))
+            .andExpect(jsonPath("$.people[0].login").value("bob"))
+            .andExpect(jsonPath("$.people[0].assigned").value(true))
+            .andExpect(jsonPath("$.people[1].login").value("alice"))
+            .andExpect(jsonPath("$.people[1].role").value("supervisor"));
+        mvc.perform(get(particulars(laundry)).with(doug()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.evidence.length()").value(1))
+            .andExpect(jsonPath("$.evidence[0].kind").value("INVOICE"))
+            .andExpect(jsonPath("$.evidence[0].fileName").value("invoice.md"));
+        mvc.perform(get(particulars(fire)).with(doug())).andExpect(status().isForbidden());
+        mvc.perform(get(particulars(laundry)).with(bob())).andExpect(status().isForbidden());
+        mvc.perform(get(particulars(fire)).with(admin())).andExpect(status().isForbidden());
+
+        tx.executeWithoutResult(status ->
+            query("select c from Coverage c where c.policy.policyNumber in :keys", Coverage.class, List.of("HG-402117")).forEach(em::remove)
+        );
+        mvc.perform(get(particulars(fire)).with(bob()))
+            .andExpect(jsonPath("$.amounts.perilLimit").doesNotExist())
+            .andExpect(jsonPath("$.amounts.payableMaximum").value(0));
+    }
+
+    private static String particulars(Claim claim) {
+        return "/api/claims/" + claim.getId() + "/particulars";
+    }
+
     private MvcResult stream(Claim claim, RequestPostProcessor person) throws Exception {
         return mvc
             .perform(get(chat(claim, "/events")).with(person).accept(MediaType.TEXT_EVENT_STREAM))
@@ -389,6 +459,8 @@ class PeopleAndPermissionsIT {
         User user = UserResourceIT.createEntity();
         user.setLogin(login);
         user.setEmail(login + "@example.com");
+        String role = "alice".equals(login) ? AuthoritiesConstants.SUPERVISOR : AuthoritiesConstants.ADJUSTER;
+        user.getAuthorities().add(em.find(Authority.class, role));
         em.persist(user);
         return user;
     }

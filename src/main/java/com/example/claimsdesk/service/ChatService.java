@@ -113,7 +113,7 @@ public class ChatService {
     }
 
     public SseEmitter stream(Long claimId, Actor actor) {
-        return events.subscribe(current(claimId, actor).sessionId());
+        return events.subscribe(current(claimId, actor).sessionId(), actor);
     }
 
     /** Queues a message for the agent, from the actor; the answer arrives on the conversation's stream. */

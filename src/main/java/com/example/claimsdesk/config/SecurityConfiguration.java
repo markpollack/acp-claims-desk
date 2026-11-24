@@ -82,7 +82,7 @@ public class SecurityConfiguration {
                     .requestMatchers("/api/account/reset-password/finish").permitAll()
                     .requestMatchers("/api/admin/**").hasAuthority(AuthoritiesConstants.ADMIN)
                     // The claims desk: chat, approval and timeline for adjusters and supervisors, who are then checked per claim
-                    .requestMatchers("/api/claims/*/conversation/**", "/api/claims/*/approval", "/api/claims/*/timeline").hasAnyAuthority(AuthoritiesConstants.ADJUSTER, AuthoritiesConstants.SUPERVISOR)
+                    .requestMatchers("/api/claims/*/conversation/**", "/api/claims/*/approval", "/api/claims/*/timeline", "/api/claims/*/particulars").hasAnyAuthority(AuthoritiesConstants.ADJUSTER, AuthoritiesConstants.SUPERVISOR)
                     // The claim list and page: adjusters and supervisors read, checked per claim; only supervisors write
                     .requestMatchers(HttpMethod.GET, "/api/claims/**").hasAnyAuthority(AuthoritiesConstants.ADJUSTER, AuthoritiesConstants.SUPERVISOR)
                     .requestMatchers("/api/claims/**").hasAuthority(AuthoritiesConstants.SUPERVISOR)

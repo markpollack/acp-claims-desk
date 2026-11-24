@@ -5,13 +5,16 @@ import com.agentclientprotocol.sdk.spec.AcpSchema.SessionNotification;
 import com.agentclientprotocol.sdk.spec.AcpSchema.TextContent;
 import com.agentclientprotocol.sdk.spec.AcpSchema.ToolCall;
 import com.agentclientprotocol.sdk.spec.AcpSchema.ToolCallUpdateNotification;
+import com.example.claimsdesk.agent.Actor;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import java.io.IOException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -22,7 +25,11 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 /**
  * The server-sent event streams of the open conversations, by ACP session: what the people said, each with its
  * sender, the agent's answer as it arrives, its tool calls and permission requests, notes added to the claim's
- * timeline, and the end of each turn. Someone who joins later gets the conversation so far first.
+ * timeline, the end of each turn, and who joined or left. Every event carries the server's time ({@code at}), so the
+ * page can place it among the claim's timeline notes. Someone who joins later gets the conversation so far first.
+ *
+ * <p>Each stream belongs to one person, the authenticated principal who opened it, so the server knows who is here: a
+ * person joins with their first open stream and leaves when their last one ends.
  */
 @Component
 public class ChatEvents {
@@ -48,24 +55,46 @@ public class ChatEvents {
 
     public record Failed(String message) {}
 
-    private record Event(String name, Object data) {}
+    public record Open(String sessionId) {}
 
-    private final Map<String, Set<SseEmitter>> streams = new ConcurrentHashMap<>();
+    /** A person in the conversation: their login and their role on the claim ({@code adjuster} or {@code supervisor}). */
+    public record Person(String login, String role) {}
+
+    /** Someone joined or left; {@code here} is everyone whose stream is open now. */
+    public record Presence(String login, List<Person> here) {}
+
+    /** What the stream sends: the event's own fields and the server's time it happened. */
+    public record Stamped(Instant at, @JsonUnwrapped Object data) {}
+
+    private record Event(String name, Stamped data) {}
+
+    private final Map<String, Map<SseEmitter, Person>> streams = new ConcurrentHashMap<>();
     private final Map<String, List<Event>> history = new ConcurrentHashMap<>();
 
-    public SseEmitter subscribe(String sessionId) {
+    /** Opens a stream of the conversation for this person: the conversation so far, then each event as it happens. */
+    public SseEmitter subscribe(String sessionId, Actor actor) {
         SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT.toMillis());
-        Set<SseEmitter> subscribers = streams.computeIfAbsent(sessionId, id -> ConcurrentHashMap.newKeySet());
-        emitter.onCompletion(() -> subscribers.remove(emitter));
-        emitter.onTimeout(() -> subscribers.remove(emitter));
-        emitter.onError(e -> subscribers.remove(emitter));
-        send(emitter, "open", Map.of("sessionId", sessionId));
+        Person person = new Person(actor.login(), actor.isSupervisor() ? "supervisor" : "adjuster");
+        Map<SseEmitter, Person> subscribers = streams.computeIfAbsent(sessionId, id -> new ConcurrentHashMap<>());
+        emitter.onCompletion(() -> unsubscribe(sessionId, subscribers, emitter));
+        emitter.onTimeout(() -> unsubscribe(sessionId, subscribers, emitter));
+        emitter.onError(e -> unsubscribe(sessionId, subscribers, emitter));
+        send(emitter, "open", stamp(new Open(sessionId)));
         List<Event> past = history.computeIfAbsent(sessionId, id -> new ArrayList<>());
         synchronized (past) {
             past.forEach(event -> send(emitter, event.name(), event.data()));
-            subscribers.add(emitter);
+            boolean joined = !subscribers.containsValue(person);
+            subscribers.put(emitter, person);
+            if (joined) {
+                publish(sessionId, "joined", new Presence(person.login(), here(subscribers)));
+            }
         }
         return emitter;
+    }
+
+    /** Who has a stream of the conversation open now, each person once, by login. */
+    public List<Person> here(String sessionId) {
+        return here(streams.getOrDefault(sessionId, Map.of()));
     }
 
     /** A session update from the agent, as the in-process ACP client receives it. */
@@ -122,21 +151,47 @@ public class ChatEvents {
     /** Ends the conversation's streams. */
     public void end(String sessionId) {
         history.remove(sessionId);
-        Set<SseEmitter> subscribers = streams.remove(sessionId);
+        Map<SseEmitter, Person> subscribers = streams.remove(sessionId);
         if (subscribers != null) {
-            subscribers.forEach(SseEmitter::complete);
+            subscribers.keySet().forEach(SseEmitter::complete);
         }
+    }
+
+    private void unsubscribe(String sessionId, Map<SseEmitter, Person> subscribers, SseEmitter emitter) {
+        List<Event> past = history.get(sessionId);
+        if (past == null) {
+            subscribers.remove(emitter);
+            return;
+        }
+        synchronized (past) {
+            Person person = subscribers.remove(emitter);
+            if (person != null && !subscribers.containsValue(person) && streams.get(sessionId) == subscribers) {
+                publish(sessionId, "left", new Presence(person.login(), here(subscribers)));
+            }
+        }
+    }
+
+    private static List<Person> here(Map<SseEmitter, Person> subscribers) {
+        return subscribers.values().stream().distinct().sorted(Comparator.comparing(Person::login)).toList();
     }
 
     private void publish(String sessionId, String event, Object data) {
         List<Event> past = history.computeIfAbsent(sessionId, id -> new ArrayList<>());
         synchronized (past) {
-            past.add(new Event(event, data));
-            streams.getOrDefault(sessionId, Set.of()).forEach(emitter -> send(emitter, event, data));
+            Stamped stamped = stamp(data);
+            past.add(new Event(event, stamped));
+            streams
+                .getOrDefault(sessionId, Map.of())
+                .keySet()
+                .forEach(emitter -> send(emitter, event, stamped));
         }
     }
 
-    private static void send(SseEmitter emitter, String event, Object data) {
+    private static Stamped stamp(Object data) {
+        return new Stamped(Instant.now(), data);
+    }
+
+    private static void send(SseEmitter emitter, String event, Stamped data) {
         try {
             emitter.send(SseEmitter.event().name(event).data(data));
         } catch (IOException | IllegalStateException e) {
