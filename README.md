@@ -127,6 +127,10 @@ curl -u bob:password -X DELETE $C                # end it, and stop Claude Code
   in-process transport pair and client, and the chat endpoints. The Spring Boot app serves `ClaimsAgent` with
   `AcpAgentSupport` itself; the ports use the SDK's `acp-quarkus` and `acp-micronaut`, which find the `@AcpAgent`
   bean, add the `ActorResolver` bean and serve it on the application's `AcpAgentTransport` bean instead of stdio.
+- **The wiring, in full:** Spring Boot
+  [`AgentConfiguration`](src/main/java/com/example/claimsdesk/config/AgentConfiguration.java), Quarkus
+  [`AgentWiring`](quarkus/src/main/java/com/example/claimsdesk/quarkus/AgentWiring.java), Micronaut
+  [`AgentWiring`](micronaut/src/main/java/com/example/claimsdesk/micronaut/AgentWiring.java).
 - **The ports refuse every permission request** in the server and show it in the stream as `permission`
   `refused`. The claims each person may chat about are a static map (`Claims`).
 
@@ -139,8 +143,8 @@ This is a sample, not a claims system.
   draft write, by path; it does not follow symlinks or analyse shell commands, and it refuses every request it does
   not recognize.
 - **Claim scoping covers the claim pages, the chat, the timeline and the approval.** The other generated entity
-  resources (policies, coverages, evidence, notes, conversations) are limited by role, not by assigned claim: any
-  adjuster can read them all.
+  resources (policyholders, policies, coverages, evidence, notes, conversations) are supervisor-only, not scoped per
+  claim.
 - **Conversations live in memory.** Restarting the app ends them; the `Conversation` rows stay as a record.
 - **One agent process per conversation**, started on demand, and no limit on how many.
 - **Synthetic data only.**
