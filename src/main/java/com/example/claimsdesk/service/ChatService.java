@@ -33,7 +33,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Lazy;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -54,7 +54,7 @@ public class ChatService {
     /** An open conversation: its record, its ACP session and directory, and its queue of turns. */
     public record OpenConversation(Long conversationId, Long claimId, String sessionId, Path workingDirectory, ExecutorService turns) {}
 
-    private final AcpSyncClient agent;
+    private final ObjectProvider<AcpSyncClient> agent;
     private final ChatEvents events;
     private final PermissionDesk permissions;
     private final ClaimAccess claimAccess;
@@ -67,7 +67,7 @@ public class ChatService {
     private final Map<Long, CompletableFuture<OpenConversation>> open = new ConcurrentHashMap<>();
 
     public ChatService(
-        @Lazy AcpSyncClient agent,
+        ObjectProvider<AcpSyncClient> agent,
         ChatEvents events,
         PermissionDesk permissions,
         ClaimAccess claimAccess,
@@ -124,7 +124,7 @@ public class ChatService {
         conversation.turns().execute(() -> {
             events.said(sessionId, actor.login(), text);
             try {
-                events.done(sessionId, agent.prompt(request).stopReason().value());
+                events.done(sessionId, agent.getObject().prompt(request).stopReason().value());
             } catch (RuntimeException e) {
                 events.failed(sessionId, e.getMessage());
             }
@@ -145,7 +145,7 @@ public class ChatService {
         if (started != null) {
             OpenConversation conversation = started.join();
             conversation.turns().shutdownNow();
-            agent.closeSession(new CloseSessionRequest(conversation.sessionId()));
+            agent.getObject().closeSession(new CloseSessionRequest(conversation.sessionId()));
             permissions.closed(conversation.sessionId());
             events.end(conversation.sessionId());
         }
@@ -168,7 +168,7 @@ public class ChatService {
             null,
             ClaimsMeta.forSession(claim.getClaimNumber(), claim.getPolicy().getPolicyNumber(), actor)
         );
-        String sessionId = agent.newSession(request).sessionId();
+        String sessionId = agent.getObject().newSession(request).sessionId();
         Conversation conversation = conversationRepository.save(
             new Conversation().claim(claim).workingDirectory(workingDirectory.toString()).createdAt(Instant.now()).acpSessionId(sessionId)
         );

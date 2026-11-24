@@ -10,11 +10,10 @@ import com.example.claimsdesk.agent.ClaimsAgent;
 import com.example.claimsdesk.agent.ClaimsAgentProperties;
 import com.example.claimsdesk.service.ChatEvents;
 import com.example.claimsdesk.service.PermissionDesk;
-import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.core.env.Environment;
 
 /**
  * ACP inside the application, on Spring Boot. The SDK's starter serves the shared {@link ClaimsAgent} (it is
@@ -23,11 +22,12 @@ import org.springframework.core.env.Environment;
  * {@link PermissionDesk}).
  */
 @Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(AgentConfig.class)
 class AgentWiring {
 
     @Bean
-    ClaimsAgentProperties claimsAgentProperties(Environment environment) {
-        return Binder.get(environment).bindOrCreate("claims-desk.agent", ClaimsAgentProperties.class);
+    ClaimsAgentProperties claimsAgentProperties(AgentConfig config) {
+        return config.toProperties();
     }
 
     /** Closing it stops every Claude Code process still running. */
