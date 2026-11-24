@@ -15,10 +15,9 @@ import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Singleton;
 
 /**
- * ACP inside the application, on Quarkus. The SDK's extension makes the shared {@link ClaimsAgent} (it is
- * {@code @AcpAgent}) a bean and serves it on the agent side of an in-process transport pair, with the
- * {@link ActorResolver}; the application's ACP client is on the other side, and streams the agent's updates to the
- * chat ({@link Chat}).
+ * ACP inside the application, on Quarkus. The SDK's extension serves the shared {@link ClaimsAgent} (it is
+ * {@code @AcpAgent}) on the agent side of an in-process transport pair, with the {@link ActorResolver}. The
+ * application's ACP client is on the other side, and streams the agent's updates to the chat ({@link Chat}).
  */
 @Singleton
 class AgentWiring {
@@ -27,6 +26,11 @@ class AgentWiring {
     @Singleton
     ClaimsAgentProperties claimsAgentProperties(AgentConfig config) {
         return config.toProperties();
+    }
+
+    /** The extension makes the agent a bean. Closing it stops every Claude Code process still running. */
+    void closeAgent(@Observes ShutdownEvent event, ClaimsAgent agent) {
+        agent.close();
     }
 
     @Produces
@@ -48,7 +52,7 @@ class AgentWiring {
         return new ActorResolver();
     }
 
-    /** Replaces the extension's configured client. Made on first use, after the agent has started. */
+    /** The application's ACP client. Made on first use, after the agent has started. */
     @Produces
     @Singleton
     AcpSyncClient acpClient(InMemoryTransportPair pair, Chat chat, ClaimsAgentProperties properties) {
@@ -63,10 +67,5 @@ class AgentWiring {
 
     void closeClient(@Disposes AcpSyncClient client) {
         client.close();
-    }
-
-    /** Stops every Claude Code process still running. */
-    void stop(@Observes ShutdownEvent event, ClaimsAgent agent) {
-        agent.close();
     }
 }

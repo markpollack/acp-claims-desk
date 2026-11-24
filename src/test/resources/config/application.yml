@@ -110,3 +110,9 @@ claims-desk:
     domain-dir: domain
     turn-timeout: 1m
     permission-timeout: 30s
+
+# The SDK's starter serves the @AcpAgent bean over the in-process transport (AgentWiring's AcpAgentTransport bean,
+# which replaces stdio), and keeps running when that transport ends.
+spring.acp.agent:
+  request-timeout: ${claims-desk.agent.turn-timeout}
+  shutdown-on-transport-end: false

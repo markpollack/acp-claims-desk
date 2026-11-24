@@ -124,11 +124,11 @@ curl -u bob:password -X DELETE $C                # end it, and stop Claude Code
   records, and the test's `FakeAgentCli`. Nothing in it depends on a framework.
 - **In each app:** authentication (Spring Security and JWT; Quarkus's embedded users; a Micronaut authentication
   provider), turning its principal into an `Actor`, reading `claims-desk.agent.*` into `ClaimsAgentProperties`, the
-  in-process transport pair and client, and the chat endpoints. The Spring Boot app serves `ClaimsAgent` with
-  `AcpAgentSupport` itself; the ports use the SDK's `acp-quarkus` and `acp-micronaut`, which find the `@AcpAgent`
-  bean, add the `ActorResolver` bean and serve it on the application's `AcpAgentTransport` bean instead of stdio.
+  in-process transport pair and client, and the chat endpoints. Each app uses the SDK's integration for its
+  framework (`acp-spring-boot-starter`, `acp-quarkus`, `acp-micronaut`), which finds the `@AcpAgent` bean, adds the
+  `ActorResolver` bean and serves it on the application's `AcpAgentTransport` bean instead of stdio.
 - **The wiring, in full:** Spring Boot
-  [`AgentConfiguration`](src/main/java/com/example/claimsdesk/config/AgentConfiguration.java), Quarkus
+  [`AgentWiring`](src/main/java/com/example/claimsdesk/config/AgentWiring.java), Quarkus
   [`AgentWiring`](quarkus/src/main/java/com/example/claimsdesk/quarkus/AgentWiring.java), Micronaut
   [`AgentWiring`](micronaut/src/main/java/com/example/claimsdesk/micronaut/AgentWiring.java).
 - **The ports refuse every permission request** in the server and show it in the stream as `permission`

@@ -13,10 +13,9 @@ import io.micronaut.context.annotation.Factory;
 import jakarta.inject.Singleton;
 
 /**
- * ACP inside the application, on Micronaut. The shared {@link ClaimsAgent} (it is {@code @AcpAgent}) is made a bean
- * here; the SDK's integration serves it on the agent side of an in-process transport pair, with the
- * {@link ActorResolver}. The application's ACP client is on the other side, and streams the agent's updates to the
- * chat ({@link Chat}).
+ * ACP inside the application, on Micronaut. The SDK's integration serves the shared {@link ClaimsAgent} (it is
+ * {@code @AcpAgent}) on the agent side of an in-process transport pair, with the {@link ActorResolver}. The
+ * application's ACP client is on the other side, and streams the agent's updates to the chat ({@link Chat}).
  */
 @Factory
 class AgentWiring {

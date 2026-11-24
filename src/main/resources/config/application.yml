@@ -250,3 +250,9 @@ claims-desk:
     permission-timeout: 10m
     # The most an adjuster may approve, after the deductible. The agent is told it; the approval endpoint enforces it.
     adjuster-limit: 10000
+
+# The SDK's starter serves the @AcpAgent bean over the in-process transport (AgentWiring's AcpAgentTransport bean,
+# which replaces stdio), and keeps running when that transport ends.
+spring.acp.agent:
+  request-timeout: ${claims-desk.agent.turn-timeout}
+  shutdown-on-transport-end: false

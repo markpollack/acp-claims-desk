@@ -33,6 +33,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -66,7 +67,7 @@ public class ChatService {
     private final Map<Long, CompletableFuture<OpenConversation>> open = new ConcurrentHashMap<>();
 
     public ChatService(
-        AcpSyncClient agent,
+        @Lazy AcpSyncClient agent,
         ChatEvents events,
         PermissionDesk permissions,
         ClaimAccess claimAccess,
