@@ -1,17 +1,24 @@
 package com.example.claimsdesk.service;
 
 import com.example.claimsdesk.domain.Claim;
+import com.example.claimsdesk.domain.enumeration.ClaimStatus;
 import com.example.claimsdesk.repository.ClaimRepository;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Service Implementation for managing {@link com.example.claimsdesk.domain.Claim}.
+ *
+ * <p>These generic writes may not record a decision: they refuse to set or change the approved amount, and to move a
+ * claim into or out of {@code APPROVED} or {@code PAID}. A decision goes through {@link ClaimDecisionService}, which
+ * checks the person's authority and the payable maximum.
  */
 @Service
 @Transactional
@@ -33,6 +40,7 @@ public class ClaimService {
      */
     public Claim save(Claim claim) {
         LOG.debug("Request to save Claim : {}", claim);
+        noDecision(claim.getStatus(), claim.getAmountApproved(), null, null);
         return claimRepository.save(claim);
     }
 
@@ -44,6 +52,8 @@ public class ClaimService {
      */
     public Claim update(Claim claim) {
         LOG.debug("Request to update Claim : {}", claim);
+        Claim existing = claimRepository.findById(claim.getId()).orElseThrow();
+        noDecision(claim.getStatus(), claim.getAmountApproved(), existing.getStatus(), existing.getAmountApproved());
         return claimRepository.save(claim);
     }
 
@@ -59,6 +69,12 @@ public class ClaimService {
         return claimRepository
             .findById(claim.getId())
             .map(existingClaim -> {
+                noDecision(
+                    claim.getStatus() == null ? existingClaim.getStatus() : claim.getStatus(),
+                    claim.getAmountApproved() == null ? existingClaim.getAmountApproved() : claim.getAmountApproved(),
+                    existingClaim.getStatus(),
+                    existingClaim.getAmountApproved()
+                );
                 updateIfPresent(existingClaim::setClaimNumber, claim.getClaimNumber());
                 updateIfPresent(existingClaim::setStatus, claim.getStatus());
                 updateIfPresent(existingClaim::setPeril, claim.getPeril());
@@ -71,6 +87,19 @@ public class ClaimService {
                 return existingClaim;
             })
             .map(claimRepository::save);
+    }
+
+    /** Refuses a generic write that would record or change a decision; see the class comment. */
+    private static void noDecision(ClaimStatus status, BigDecimal amountApproved, ClaimStatus wasStatus, BigDecimal wasAmountApproved) {
+        boolean amountChanges =
+            wasAmountApproved == null
+                ? amountApproved != null && amountApproved.signum() != 0
+                : amountApproved == null || amountApproved.compareTo(wasAmountApproved) != 0;
+        boolean decided = status == ClaimStatus.APPROVED || status == ClaimStatus.PAID;
+        boolean wasDecided = wasStatus == ClaimStatus.APPROVED || wasStatus == ClaimStatus.PAID;
+        if (amountChanges || ((decided || wasDecided) && status != wasStatus)) {
+            throw new AccessDeniedException("A decision is recorded through the claim's approval, not by editing the claim");
+        }
     }
 
     /**

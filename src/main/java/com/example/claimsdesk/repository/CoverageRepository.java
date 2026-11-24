@@ -1,6 +1,7 @@
 package com.example.claimsdesk.repository;
 
 import com.example.claimsdesk.domain.Coverage;
+import com.example.claimsdesk.domain.enumeration.Peril;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -14,6 +15,9 @@ import org.springframework.stereotype.Repository;
  */
 @Repository
 public interface CoverageRepository extends JpaRepository<Coverage, Long> {
+    /** The policy's coverage for one peril; none means the peril is not covered. */
+    Optional<Coverage> findFirstByPolicyIdAndPeril(Long policyId, Peril peril);
+
     default Optional<Coverage> findOneWithEagerRelationships(Long id) {
         return this.findOneWithToOneRelationships(id);
     }

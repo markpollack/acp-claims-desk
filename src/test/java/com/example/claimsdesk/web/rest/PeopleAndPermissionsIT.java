@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
@@ -13,6 +14,7 @@ import com.example.claimsdesk.IntegrationTest;
 import com.example.claimsdesk.domain.Claim;
 import com.example.claimsdesk.domain.ClaimNote;
 import com.example.claimsdesk.domain.Conversation;
+import com.example.claimsdesk.domain.Coverage;
 import com.example.claimsdesk.domain.Evidence;
 import com.example.claimsdesk.domain.Policy;
 import com.example.claimsdesk.domain.PolicyHolder;
@@ -110,6 +112,7 @@ class PeopleAndPermissionsIT {
             query("select e from Evidence e where e.claim.claimNumber in :keys", Evidence.class, CLAIMS).forEach(em::remove);
             query("select c from Conversation c where c.claim.claimNumber in :keys", Conversation.class, CLAIMS).forEach(em::remove);
             query("select c from Claim c where c.claimNumber in :keys", Claim.class, CLAIMS).forEach(em::remove);
+            query("select c from Coverage c where c.policy.policyNumber in :keys", Coverage.class, POLICIES).forEach(em::remove);
             query("select p from Policy p where p.policyNumber in :keys", Policy.class, POLICIES).forEach(policy -> {
                 PolicyHolder holder = policy.getPolicyHolder();
                 em.remove(policy);
@@ -261,11 +264,52 @@ class PeopleAndPermissionsIT {
 
         mvc.perform(approve(fire, "37500", bob())).andExpect(status().isForbidden());
         mvc.perform(get("/api/claims/" + fire.getId()).with(bob())).andExpect(jsonPath("$.status").value("IN_REVIEW"));
+        mvc.perform(approve(fire, "38500", alice())).andExpect(status().isBadRequest());
         mvc.perform(approve(fire, "37500", alice()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("APPROVED"))
             .andExpect(jsonPath("$.amountApproved").value(37500));
         mvc.perform(approve(water, "5705", bob())).andExpect(status().isOk());
+    }
+
+    @Test
+    void theAmountIsCheckedAgainstWhatThePolicyPaysNotAgainstWhatIsProposed() throws Exception {
+        // $6,705 claimed, less the $1,000 deductible: $5,705 at most, whoever approves.
+        mvc.perform(approve(water, "6705", bob())).andExpect(status().isBadRequest());
+        mvc.perform(approve(water, "5706", alice())).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/claims/" + water.getId()).with(bob())).andExpect(jsonPath("$.status").value("IN_REVIEW"));
+        mvc.perform(approve(water, "5705", bob()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.amountApproved").value(5705));
+    }
+
+    @Test
+    void aPerilThePolicyDoesNotCoverCannotBeApprovedForAnything() throws Exception {
+        tx.executeWithoutResult(status ->
+            query("select c from Coverage c where c.policy.policyNumber in :keys", Coverage.class, List.of("HG-402117")).forEach(em::remove)
+        );
+        mvc.perform(approve(fire, "1", alice())).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void editingTheClaimCannotRecordADecisionEvenForTheSupervisor() throws Exception {
+        String approved = "{\"id\":" + fire.getId() + ",\"status\":\"APPROVED\",\"amountApproved\":1000000}";
+        mvc.perform(
+            patch("/api/claims/" + fire.getId())
+                .with(alice())
+                .contentType("application/merge-patch+json")
+                .content(approved)
+        ).andExpect(status().isForbidden());
+        String amountOnly = "{\"id\":" + fire.getId() + ",\"amountApproved\":37500}";
+        mvc.perform(
+            patch("/api/claims/" + fire.getId())
+                .with(alice())
+                .contentType("application/merge-patch+json")
+                .content(amountOnly)
+        ).andExpect(status().isForbidden());
+        mvc.perform(get("/api/claims/" + fire.getId()).with(alice()))
+            .andExpect(jsonPath("$.status").value("IN_REVIEW"))
+            .andExpect(jsonPath("$.amountApproved").doesNotExist());
     }
 
     private MvcResult stream(Claim claim, RequestPostProcessor person) throws Exception {
@@ -376,6 +420,12 @@ class PeopleAndPermissionsIT {
             .policy(policy)
             .assignedAdjuster(adjuster);
         em.persist(claim);
+        em.persist(
+            new Coverage()
+                .peril(peril)
+                .coverageLimit(new BigDecimal(peril == Peril.FIRE ? "150000.00" : "25000.00"))
+                .policy(policy)
+        );
         return claim;
     }
 

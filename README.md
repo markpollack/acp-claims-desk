@@ -56,7 +56,7 @@ browser --REST + server-sent events--> ClaimChatResource --> ChatService
 
 ## People and permissions
 
-Four ideas, each in a few classes. Start reading at
+Five ideas, each in a few classes. Start reading at
 [`ChatService`](src/main/java/com/example/claimsdesk/service/ChatService.java).
 
 1. **The signed-in person reaches the right claim and its conversation.**
@@ -80,6 +80,12 @@ Four ideas, each in a few classes. Start reading at
    ([`ClaimDecisionService`](src/main/java/com/example/claimsdesk/service/ClaimDecisionService.java)): an adjuster may
    approve up to $10,000 after the deductible, the supervisor above it. Bob's approval of CLM-2026-0005 ($37,500) is
    refused; alice's is recorded.
+5. **Decisions are made by code, not by the model.** The agent reads, explains and drafts. The approval is checked in
+   Java: the person's role comes from Spring Security, and the amount may not exceed the payable maximum, which the
+   service computes from the policy (the amount claimed less the deductible, capped at the limit for the peril). On
+   CLM-2026-0005 that is $37,500, so $38,500 is refused even from alice. The limit in the agent's instructions is
+   there so it can explain, not to enforce anything. Editing a claim through the generated resources cannot set the
+   approved amount or the status `APPROVED`, even for a supervisor: the approval is the only way.
 
 Who reaches what:
 

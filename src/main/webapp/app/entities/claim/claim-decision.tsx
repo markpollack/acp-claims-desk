@@ -31,9 +31,8 @@ export const ClaimDecision = ({ claimId, version, onDecided }: { claimId: string
       onDecided();
     } catch (e) {
       const status = e.response?.status;
-      setError(
-        status === 403 ? 'Refused: this amount is above your approval limit. The supervisor approves.' : `Not approved: ${e.message}`,
-      );
+      const reason = typeof e.response?.data === 'string' ? e.response.data : e.message;
+      setError(status === 403 ? 'Refused: this amount is above your approval limit. The supervisor approves.' : `Not approved: ${reason}`);
     }
   };
 

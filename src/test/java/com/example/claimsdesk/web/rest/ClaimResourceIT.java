@@ -70,7 +70,8 @@ class ClaimResourceIT {
     private static final BigDecimal UPDATED_AMOUNT_CLAIMED = new BigDecimal(1);
 
     private static final BigDecimal DEFAULT_AMOUNT_APPROVED = new BigDecimal(0);
-    private static final BigDecimal UPDATED_AMOUNT_APPROVED = new BigDecimal(1);
+    // Not changed by these generic writes: a decision is recorded only through the claim's approval (ClaimService).
+    private static final BigDecimal UPDATED_AMOUNT_APPROVED = DEFAULT_AMOUNT_APPROVED;
 
     private static final String ENTITY_API_URL = "/api/claims";
     private static final String ENTITY_API_URL_ID = ENTITY_API_URL + "/{id}";
