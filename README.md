@@ -15,7 +15,7 @@ Status: step 5, the Spring Boot app and its thin Quarkus and Micronaut ports. Th
 [`domain/`](domain/README.md) and [`claims.jdl`](claims.jdl); the application in `src/` is what JHipster 9.4.0
 generated from it, with the sample claims and people loaded as dev data, a chat with the agent on each claim's page,
 and people and permissions. The agent class is in [`claims-agent/`](claims-agent), shared with the two ports in
-[`quarkus/`](quarkus) and [`micronaut/`](micronaut). The gaps the app explores are in [`GAPS.md`](GAPS.md).
+[`quarkus/`](quarkus) and [`micronaut/`](micronaut).
 
 ## Run it
 
@@ -139,7 +139,7 @@ curl -u bob:password -X DELETE $C                # end it, and stop Claude Code
 This is a sample, not a claims system.
 
 - **No filesystem isolation.** The working directory decides which files are handed to the agent; it does not stop
-  Claude Code reading elsewhere. What was observed outside it is in [`GAPS.md`](GAPS.md). The server allows only the one
+  Claude Code reading elsewhere: with the adapter in auto mode it read a file outside it without asking. The server allows only the one
   draft write, by path; it does not follow symlinks or analyse shell commands, and it refuses every request it does
   not recognize.
 - **Claim scoping covers the claim pages, the chat, the timeline and the approval.** The other generated entity

@@ -14,7 +14,7 @@ import java.util.List;
  *        {@code local}); none by default, so the operator's own Claude Code settings do not apply
  * @param permissionMode the Claude Code permission mode each session is switched to after {@code session/new}
  *        ({@code default}: Claude Code asks before it edits or runs a command). Without it the adapter starts in
- *        {@code auto}, which approves on its own and asks nothing; see GAPS.md
+ *        {@code auto}, which approves on its own and asks nothing
  * @param workRoot where the conversations' working directories are made
  * @param domainDir the policy wording, the policy schedules and the claims' files
  * @param turnTimeout how long one ACP request may take, a whole prompt turn included, with a person answering a

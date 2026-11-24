@@ -10,8 +10,8 @@ import java.util.stream.Stream;
 /**
  * A conversation's working directory: a copy of the policy wording, of the claim's policy schedule and of the
  * claim's files, and nothing else. They are the agent's inputs. The one file the agent may write, with a person's
- * permission, is {@link #DRAFT}. It decides what is given to the agent; GAPS.md records what Claude Code was
- * observed to do outside it.
+ * permission, is {@link #DRAFT}. It decides what is given to the agent; it does not stop Claude Code reading
+ * elsewhere.
  */
 public final class WorkingDirectory {
 

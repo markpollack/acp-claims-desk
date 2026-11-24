@@ -237,10 +237,10 @@ claims-desk:
       - -y
       - '@agentclientprotocol/claude-agent-acp@0.110.0'
     # The Claude Code setting sources the adapter loads (user, project, local). None: the operator's own Claude Code
-    # settings (permissions, CLAUDE.md, plugins) do not apply to the claims agent. See GAPS.md.
+    # settings (permissions, CLAUDE.md, plugins) do not apply to the claims agent.
     setting-sources: []
     # The Claude Code permission mode set on each session. The adapter would otherwise start in auto mode, which
-    # approves edits and commands itself and never asks the application. See GAPS.md.
+    # approves edits and commands itself and never asks the application.
     permission-mode: default
     work-root: target/conversations
     domain-dir: domain
