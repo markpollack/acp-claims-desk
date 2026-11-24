@@ -3,6 +3,7 @@ package com.example.claimsdesk.agent;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.agentclientprotocol.sdk.agent.support.AcpAgentSupport;
+import com.agentclientprotocol.sdk.agent.transport.InMemoryTransportPair;
 import com.agentclientprotocol.sdk.client.AcpClient;
 import com.agentclientprotocol.sdk.client.AcpSyncClient;
 import com.agentclientprotocol.sdk.spec.AcpSchema.AgentMessageChunk;
@@ -13,7 +14,6 @@ import com.agentclientprotocol.sdk.spec.AcpSchema.PromptRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.RequestPermissionRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.RequestPermissionResponse;
 import com.agentclientprotocol.sdk.spec.AcpSchema.TextContent;
-import com.agentclientprotocol.sdk.test.InMemoryTransportPair;
 import com.example.claimsdesk.agent.Actor;
 import java.nio.file.Files;
 import java.nio.file.Path;

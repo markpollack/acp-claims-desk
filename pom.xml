@@ -85,7 +85,7 @@
     </repositories>
 
     <dependencies>
-        <!-- The ACP Java SDK: the annotation model for the agent class, and the in-process transport pair -->
+        <!-- The ACP Java SDK: the starter (with acp-core and its in-process transport pair) and the annotation model for the agent class -->
         <dependency>
             <groupId>com.agentclientprotocol</groupId>
             <artifactId>acp-spring-boot-starter</artifactId>
@@ -94,12 +94,6 @@
         <dependency>
             <groupId>com.agentclientprotocol</groupId>
             <artifactId>acp-annotations</artifactId>
-            <version>${acp-java-sdk.version}</version>
-        </dependency>
-        <dependency>
-            <!-- InMemoryTransportPair lives in the SDK's test artifact; see GAPS.md -->
-            <groupId>com.agentclientprotocol</groupId>
-            <artifactId>acp-test</artifactId>
             <version>${acp-java-sdk.version}</version>
         </dependency>
         <dependency>

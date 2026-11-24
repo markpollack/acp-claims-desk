@@ -1,10 +1,10 @@
 package com.example.claimsdesk.quarkus;
 
 import com.agentclientprotocol.sdk.agent.support.resolver.ArgumentResolver;
+import com.agentclientprotocol.sdk.agent.transport.InMemoryTransportPair;
 import com.agentclientprotocol.sdk.client.AcpClient;
 import com.agentclientprotocol.sdk.client.AcpSyncClient;
 import com.agentclientprotocol.sdk.spec.AcpAgentTransport;
-import com.agentclientprotocol.sdk.test.InMemoryTransportPair;
 import com.example.claimsdesk.agent.ActorResolver;
 import com.example.claimsdesk.agent.ClaimsAgent;
 import com.example.claimsdesk.agent.ClaimsAgentProperties;
