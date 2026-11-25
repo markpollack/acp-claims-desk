@@ -15,9 +15,6 @@ import { Bell, Brand, ClaimsLink, Home, Me } from './header-components';
 export interface IHeaderProps {
   isAuthenticated: boolean;
   isAdmin: boolean;
-  ribbonEnv: string;
-  isInProduction: boolean;
-  isOpenAPIEnabled: boolean;
 }
 
 const Header = (props: IHeaderProps) => {
@@ -37,18 +34,10 @@ const Header = (props: IHeaderProps) => {
     }
   }, [loadingCount]);
 
-  const renderDevRibbon = () =>
-    !props.isInProduction && (
-      <div className="ribbon dev">
-        <a href="">Development</a>
-      </div>
-    );
-
   /* jhipster-needle-add-element-to-menu - JHipster will add new menu items here */
 
   return (
     <div id="app-header">
-      {renderDevRibbon()}
       <LoadingBar ref={loadingBarRef} className="loading-bar" color="#009cd8" />
       <Navbar data-cy="navbar" data-bs-theme="dark" expand="md" fixed="top" className="jh-navbar" collapseOnSelect>
         <Brand />
@@ -62,9 +51,7 @@ const Header = (props: IHeaderProps) => {
             {onTheDesk && (role === 'Supervisor' || needsYou.length > 0) && <Bell items={needsYou} />}
             {props.isAuthenticated && account?.login && <Me name={firstName(account)} role={role} />}
             {props.isAuthenticated && (props.isAdmin || role === 'Supervisor') && <EntitiesMenu />}
-            {props.isAuthenticated && props.isAdmin && (
-              <AdminMenu showOpenAPI={props.isOpenAPIEnabled} showDatabase={!props.isInProduction} />
-            )}
+            {props.isAuthenticated && props.isAdmin && <AdminMenu />}
             <AccountMenu isAuthenticated={props.isAuthenticated} />
           </Nav>
         </Navbar.Collapse>
