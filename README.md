@@ -51,7 +51,7 @@ per-person events, and who may sign in. [`claims-agent/`](claims-agent) is the a
 [`ClaimsDeskCore`](claims-core/src/main/java/com/example/claimsdesk/core/ClaimsDeskCore.java) wires it all once; an
 app makes one from its `EntityManager`, a BCrypt check and the agent's ACP client.
 
-Each app adds only adapters, in about 850 lines each: its wiring, its own `@Transactional` on the endpoints, JWT
+Each app adds only adapters, in about 800 lines each: its wiring, its own `@Transactional` on the endpoints, JWT
 sign-in and turning the signed-in person into an `Actor`, HTTP endpoints that translate and delegate, server-sent
 event delivery, serving the client, and the database settings. The React client in `src/main/webapp` is built once
 and served unchanged by all three; the Liquibase changelog in `src/main/resources/config/liquibase` is the same for
@@ -60,11 +60,46 @@ all three.
 | | Spring Boot (`src/main/java`) | Quarkus (`quarkus/`) | Micronaut (`micronaut/`) |
 |---|---|---|---|
 | Core | [`CoreWiring`](src/main/java/com/example/claimsdesk/config/CoreWiring.java) | [`CoreWiring`](quarkus/src/main/java/com/example/claimsdesk/quarkus/CoreWiring.java) | [`CoreWiring`](micronaut/src/main/java/com/example/claimsdesk/micronaut/CoreWiring.java) |
-| ACP | [`AgentWiring`](src/main/java/com/example/claimsdesk/config/AgentWiring.java) | [`AgentWiring`](quarkus/src/main/java/com/example/claimsdesk/quarkus/AgentWiring.java) | [`AgentWiring`](micronaut/src/main/java/com/example/claimsdesk/micronaut/AgentWiring.java) |
 | Conversation | [`ConversationResource`](src/main/java/com/example/claimsdesk/web/rest/ConversationResource.java) | [`ConversationResource`](quarkus/src/main/java/com/example/claimsdesk/quarkus/ConversationResource.java) | [`ConversationController`](micronaut/src/main/java/com/example/claimsdesk/micronaut/ConversationController.java) |
 | Data | Spring's shared `EntityManager` | Hibernate ORM's `EntityManager` | micronaut-hibernate-jpa's `EntityManager` |
 | Transactions | Spring's `@Transactional` | Jakarta `@Transactional` (Narayana) | Micronaut's `@Transactional` |
 | JWT | Spring Security resource server | SmallRye JWT | Micronaut Security JWT |
+
+### The agent's wiring, in full
+
+The agent class, [`ClaimsAgent`](claims-agent/src/main/java/com/example/claimsdesk/agent/ClaimsAgent.java), carries
+only `@AcpAgent` and takes its settings in its constructor. The SDK's framework integration finds it, serves it in
+process, builds the application's `AcpSyncClient` on the other side and initializes it, and stops and closes the agent
+with the application. Each app writes this much for it:
+
+| | Spring Boot | Quarkus | Micronaut |
+|---|---|---|---|
+| Dependency | `acp-spring-boot-starter` | `acp-quarkus` | `acp-micronaut`, and `acp-micronaut-processor` on the annotation processor path |
+| In process | `spring.acp.agent.transport.type: in-process` | `quarkus.acp.agent.transport.type=in-process` | `acp.agent.transport.type: in-process` |
+| Finding the agent | the `@SpringBootApplication`'s packages are scanned | the extension finds it | `@Import(packages = "com.example.claimsdesk.agent")` on [`Application`](micronaut/src/main/java/com/example/claimsdesk/micronaut/Application.java) |
+
+The Micronaut line is there because the shared code is compiled without annotation processors, so Micronaut writes
+the agent's bean definition into its own package instead of the agent's.
+
+The same three beans in each app's `CoreWiring`, all from the shared code (Spring Boot's `@Bean`; Quarkus's
+`@Produces @Singleton`; Micronaut's `@Singleton` in a `@Factory`):
+
+```java
+@Bean
+ClaimsAgentProperties claimsAgentProperties(AgentConfig config) { return config.toProperties(); } // claims-desk.agent.*
+
+@Bean
+ArgumentResolver actorResolver() { return new ActorResolver(); } // who sent each prompt, from its _meta
+
+@Bean
+AgentHandlers agentHandlers(ClaimsDeskCore core) { return new AgentHandlers(core); } // updates and permission requests
+```
+
+[`AgentHandlers`](claims-core/src/main/java/com/example/claimsdesk/core/conversation/AgentHandlers.java) is the
+client's `AcpSessionUpdateHandler` and `AcpPermissionHandler`: the agent's updates go to the conversation's event
+streams and its permission requests to the people. And one setting in each direction, since an ACP request here can
+last a whole turn with a person answering on the way (the SDK's default is a minute): `acp.agent.request-timeout` and
+`acp.client.request-timeout`, under `spring.` and `quarkus.` in those two apps, set to `claims-desk.agent.turn-timeout`.
 
 **Transactions are each framework's own.** Every database read and write the core does happens inside a call an
 endpoint makes, under that endpoint's `@Transactional`. Nothing touches the database while it waits: the agent's
@@ -87,7 +122,7 @@ people on the claim.
 
 ```
 browser --REST + server-sent events--> ConversationResource --> ChatService
-  --in-process ACP (InMemoryTransportPair)--> ClaimsAgent (@AcpAgent)
+  --in-process ACP (the SDK's, from configuration)--> ClaimsAgent (@AcpAgent)
   --ACP over stdio--> Claude Code (@agentclientprotocol/claude-agent-acp)
 ```
 

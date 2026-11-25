@@ -1,8 +1,11 @@
 package com.example.claimsdesk.quarkus;
 
+import com.agentclientprotocol.sdk.agent.support.resolver.ArgumentResolver;
 import com.agentclientprotocol.sdk.client.AcpSyncClient;
+import com.example.claimsdesk.agent.ActorResolver;
 import com.example.claimsdesk.agent.ClaimsAgentProperties;
 import com.example.claimsdesk.core.ClaimsDeskCore;
+import com.example.claimsdesk.core.conversation.AgentHandlers;
 import com.example.claimsdesk.core.domain.Auditing;
 import io.quarkus.arc.Arc;
 import io.quarkus.elytron.security.common.BcryptUtil;
@@ -19,6 +22,10 @@ import java.util.Optional;
  * The portable core ({@link ClaimsDeskCore}) on Quarkus: made once, from Hibernate ORM's {@code EntityManager} (a
  * proxy bound to the current JTA transaction), BCrypt and the agent's settings. The endpoints declare the
  * transactions ({@code @Transactional}); Quarkus adds only the audit's current login and the shutdown.
+ *
+ * <p>The agent: the SDK's extension serves the shared {@code @AcpAgent} class in process and builds the application's
+ * {@link AcpSyncClient} ({@code quarkus.acp.agent.transport.type=in-process}). This class adds the agent's settings,
+ * its {@link ActorResolver} and the client's {@link AgentHandlers}.
  */
 @Singleton
 class CoreWiring {
@@ -28,6 +35,24 @@ class CoreWiring {
     ClaimsDeskCore claimsDeskCore(EntityManager entityManager, ClaimsAgentProperties properties, Instance<AcpSyncClient> agent) {
         Auditing.currentLogin(CoreWiring::currentLogin);
         return new ClaimsDeskCore(entityManager, BcryptUtil::matches, properties, agent::get);
+    }
+
+    @Produces
+    @Singleton
+    ClaimsAgentProperties claimsAgentProperties(AgentConfig config) {
+        return config.toProperties();
+    }
+
+    @Produces
+    @Singleton
+    ArgumentResolver actorResolver() {
+        return new ActorResolver();
+    }
+
+    @Produces
+    @Singleton
+    AgentHandlers agentHandlers(ClaimsDeskCore core) {
+        return new AgentHandlers(core);
     }
 
     /** Ends the open event streams and the conversations' turns as the application shuts down. */

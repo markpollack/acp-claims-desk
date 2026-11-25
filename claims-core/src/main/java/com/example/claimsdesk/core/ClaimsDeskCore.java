@@ -31,8 +31,9 @@ import java.util.function.Supplier;
  * <li>{@code entityManager}: the application's JPA {@link EntityManager}, bound to its current transaction
  * <li>{@code passwords}: BCrypt ({@link PasswordHasher})
  * <li>{@code properties}: the agent's settings, {@code claims-desk.agent.*}
- * <li>{@code agent}: the in-process ACP client, made on first use; its session updates go to {@link #chatEvents()} and
- * its permission requests to {@link #permissionDesk()}
+ * <li>{@code agent}: the in-process ACP client, which the SDK's framework integration builds and initializes; its
+ * session updates go to {@link #chatEvents()} and its permission requests to {@link #permissionDesk()}
+ * ({@link com.example.claimsdesk.core.conversation.AgentHandlers})
  * </ul>
  *
  * <p>Transactions are the application's: it declares them with its framework's own {@code @Transactional} on the

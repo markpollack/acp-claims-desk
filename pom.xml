@@ -42,15 +42,10 @@
     </repositories>
 
     <dependencies>
-        <!-- The ACP Java SDK: the starter (with acp-core and its in-process transport pair) and the annotation model for the agent class -->
+        <!-- The ACP Java SDK's starter: serves the @AcpAgent class in process to the application's own client -->
         <dependency>
             <groupId>com.agentclientprotocol</groupId>
             <artifactId>acp-spring-boot-starter</artifactId>
-            <version>${acp-java-sdk.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>com.agentclientprotocol</groupId>
-            <artifactId>acp-annotations</artifactId>
             <version>${acp-java-sdk.version}</version>
         </dependency>
         <dependency>

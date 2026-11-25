@@ -105,9 +105,12 @@ claims-desk:
     domain-dir: ../domain
     turn-timeout: 15m
 
-# The SDK's integration serves the @AcpAgent bean over the in-process transport (AgentWiring's AcpAgentTransport
-# bean, which replaces stdio), and keeps running when that transport ends.
+# The SDK's integration serves the @AcpAgent class in process, to the application's own ACP client. A request may take
+# a whole turn, with a person answering a permission request on the way.
 acp:
   agent:
-    shutdown-on-transport-end: false
+    transport:
+      type: in-process
+    request-timeout: ${claims-desk.agent.turn-timeout}
+  client:
     request-timeout: ${claims-desk.agent.turn-timeout}

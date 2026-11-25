@@ -1,8 +1,11 @@
 package com.example.claimsdesk.micronaut;
 
+import com.agentclientprotocol.sdk.agent.support.resolver.ArgumentResolver;
 import com.agentclientprotocol.sdk.client.AcpSyncClient;
+import com.example.claimsdesk.agent.ActorResolver;
 import com.example.claimsdesk.agent.ClaimsAgentProperties;
 import com.example.claimsdesk.core.ClaimsDeskCore;
+import com.example.claimsdesk.core.conversation.AgentHandlers;
 import com.example.claimsdesk.core.domain.Auditing;
 import io.micronaut.context.BeanProvider;
 import io.micronaut.context.annotation.Bean;
@@ -16,6 +19,10 @@ import org.mindrot.jbcrypt.BCrypt;
  * The portable core ({@link ClaimsDeskCore}) on Micronaut: made once, from micronaut-hibernate-jpa's
  * {@code EntityManager} (the current transaction's session), BCrypt and the agent's settings. The endpoints declare
  * the transactions with Micronaut's {@code @Transactional}.
+ *
+ * <p>The agent: the SDK's integration serves the shared {@code @AcpAgent} class in process and builds the
+ * application's {@link AcpSyncClient} ({@code acp.agent.transport.type=in-process}). This class adds the agent's
+ * settings, its {@link ActorResolver} and the client's {@link AgentHandlers}.
  */
 @Factory
 class CoreWiring {
@@ -31,5 +38,20 @@ class CoreWiring {
     ) {
         Auditing.currentLogin(security::username);
         return new ClaimsDeskCore(entityManager, (password, hash) -> hash != null && BCrypt.checkpw(password, hash), properties, agent::get);
+    }
+
+    @Singleton
+    ClaimsAgentProperties claimsAgentProperties(AgentConfig config) {
+        return config.toProperties();
+    }
+
+    @Singleton
+    ArgumentResolver actorResolver() {
+        return new ActorResolver();
+    }
+
+    @Singleton
+    AgentHandlers agentHandlers(ClaimsDeskCore core) {
+        return new AgentHandlers(core);
     }
 }
