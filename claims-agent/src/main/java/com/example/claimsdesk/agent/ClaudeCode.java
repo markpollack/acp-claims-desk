@@ -112,6 +112,7 @@ final class ClaudeCode implements AutoCloseable {
         }
         LOG.info("Claude Code asks permission for {}", request.toolCall().title());
         Map<String, Object> meta = new HashMap<>(request.meta() == null ? Map.of() : request.meta());
+        meta.remove(ClaimsMeta.APPROVAL); // only the agent class asks for an approval, never Claude Code
         meta.putAll(ClaimsMeta.from(Objects.requireNonNull(turnActor)));
         var upstream = new RequestPermissionRequest(request.sessionId(), request.toolCall(), request.options(), meta);
         RequestPermissionResponse answer = context.client().requestPermission(upstream);

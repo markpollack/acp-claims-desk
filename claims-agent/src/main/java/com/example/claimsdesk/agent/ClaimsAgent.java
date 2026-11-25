@@ -11,11 +11,32 @@ import com.agentclientprotocol.sdk.error.AcpProtocolException;
 import com.agentclientprotocol.sdk.spec.AcpSchema.CloseSessionResponse;
 import com.agentclientprotocol.sdk.spec.AcpSchema.NewSessionRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.NewSessionResponse;
+import com.agentclientprotocol.sdk.spec.AcpSchema.PermissionOption;
+import com.agentclientprotocol.sdk.spec.AcpSchema.PermissionOptionKind;
+import com.agentclientprotocol.sdk.spec.AcpSchema.PermissionSelected;
 import com.agentclientprotocol.sdk.spec.AcpSchema.PromptRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.PromptResponse;
+import com.agentclientprotocol.sdk.spec.AcpSchema.RequestPermissionRequest;
+import com.agentclientprotocol.sdk.spec.AcpSchema.RequestPermissionResponse;
+import com.agentclientprotocol.sdk.spec.AcpSchema.StopReason;
+import com.agentclientprotocol.sdk.spec.AcpSchema.TextContent;
+import com.agentclientprotocol.sdk.spec.AcpSchema.ToolCallContentBlock;
+import com.agentclientprotocol.sdk.spec.AcpSchema.ToolCallStatus;
+import com.agentclientprotocol.sdk.spec.AcpSchema.ToolCallUpdate;
+import com.agentclientprotocol.sdk.spec.AcpSchema.ToolKind;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.math.BigDecimal;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -28,14 +49,26 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Who is asking travels in {@code _meta}. A handler that declares an {@link Actor} parameter gets the sender of
  * the request it is handling ({@link ActorResolver}), so in a shared conversation each prompt has its own sender.
+ *
+ * <p>The agent never approves. When Claude Code's turn has written a new decision draft that ends with a
+ * {@code Payable: <amount>} line, this class asks the people in the conversation, with its own ACP permission request
+ * ({@link ClaimsMeta#APPROVAL}), to approve that amount, and then says in the conversation what they answered. The
+ * application decides who may answer and records the decision itself; the amount is a proposal it checks.
  */
 @AcpAgent(name = "claims-desk-agent", version = "0.1")
 public class ClaimsAgent implements AutoCloseable {
 
     private static final Logger LOG = LoggerFactory.getLogger(ClaimsAgent.class);
 
+    static final String APPROVE = "approve";
+    static final String DECLINE = "decline";
+    private static final Pattern PAYABLE = Pattern.compile("(?m)^Payable:\\s*(\\d+)\\s*$");
+
+    /** One conversation: its Claude Code session and directory, its claim, and the last draft it asked to approve. */
+    private record Conversation(ClaudeCode claudeCode, Path workingDirectory, String claimNumber, AtomicReference<String> askedDraft) {}
+
     private final ClaimsAgentProperties properties;
-    private final Map<String, ClaudeCode> conversations = new ConcurrentHashMap<>();
+    private final Map<String, Conversation> conversations = new ConcurrentHashMap<>();
 
     public ClaimsAgent(ClaimsAgentProperties properties) {
         this.properties = properties;
@@ -48,21 +81,28 @@ public class ClaimsAgent implements AutoCloseable {
         LOG.info("New conversation about {} for {}", claimNumber, actor.login());
         Path workingDirectory = WorkingDirectory.prepare(Path.of(request.cwd()), properties.domainDir(), claimNumber, policyNumber);
         ClaudeCode claudeCode = ClaudeCode.start(properties, workingDirectory, instructions(claimNumber), request.meta());
-        conversations.put(claudeCode.sessionId(), claudeCode);
+        conversations.put(claudeCode.sessionId(), new Conversation(claudeCode, workingDirectory, claimNumber, new AtomicReference<>()));
         return new NewSessionResponse(claudeCode.sessionId());
     }
 
     @Prompt
     public PromptResponse prompt(PromptRequest request, Actor actor, SyncPromptContext context) {
         LOG.info("Prompt in {} from {}", context.getSessionId(), actor.login());
-        return conversation(context.getSessionId()).prompt(request, actor, context);
+        Conversation conversation = conversation(context.getSessionId());
+        PromptResponse response = conversation.claudeCode().prompt(request, actor, context);
+        if (StopReason.END_TURN.equals(response.stopReason())) {
+            newDraftPayable(conversation).ifPresent(amount ->
+                askForApproval(new ClaimsMeta.Approval(conversation.claimNumber(), amount), actor, context)
+            );
+        }
+        return response;
     }
 
     @CloseSession
     public CloseSessionResponse closeSession(@SessionId String sessionId) {
-        ClaudeCode claudeCode = conversations.remove(sessionId);
-        if (claudeCode != null) {
-            claudeCode.close();
+        Conversation conversation = conversations.remove(sessionId);
+        if (conversation != null) {
+            conversation.claudeCode().close();
         }
         return new CloseSessionResponse();
     }
@@ -73,12 +113,93 @@ public class ClaimsAgent implements AutoCloseable {
         conversations.keySet().forEach(this::closeSession);
     }
 
-    private ClaudeCode conversation(String sessionId) {
-        ClaudeCode claudeCode = conversations.get(sessionId);
-        if (claudeCode == null) {
+    private Conversation conversation(String sessionId) {
+        Conversation conversation = conversations.get(sessionId);
+        if (conversation == null) {
             throw new AcpProtocolException(AcpErrorCodes.RESOURCE_NOT_FOUND, "No conversation " + sessionId);
         }
-        return claudeCode;
+        return conversation;
+    }
+
+    /** The draft's {@code Payable:} amount, once per draft: empty if there is no draft, no such line, or it was asked. */
+    private static Optional<String> newDraftPayable(Conversation conversation) {
+        Path file = conversation.workingDirectory().resolve(WorkingDirectory.DRAFT);
+        String draft;
+        try {
+            draft = Files.isRegularFile(file) ? Files.readString(file) : null;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        if (draft == null || draft.equals(conversation.askedDraft().get())) {
+            return Optional.empty();
+        }
+        Matcher payable = PAYABLE.matcher(draft);
+        String amount = null;
+        while (payable.find()) {
+            amount = payable.group(1);
+        }
+        if (amount != null) {
+            conversation.askedDraft().set(draft);
+        }
+        return Optional.ofNullable(amount);
+    }
+
+    /**
+     * Asks the people in the conversation to approve the draft's amount, with the turn's sender in {@code _meta}, and
+     * says in the conversation what became of it. The answer only tells the agent the outcome: the application has
+     * already recorded the decision, under the person who answered, before it answers "approve".
+     */
+    private static void askForApproval(ClaimsMeta.Approval approval, Actor actor, SyncPromptContext context) {
+        String dollars = "$" + "%,.0f".formatted(new BigDecimal(approval.amount()));
+        String title = "Approve " + dollars + " for " + approval.claimNumber() + "?";
+        var description = new TextContent(
+            "The decision draft proposes paying " + dollars + " on " + approval.claimNumber() + ". A person with the authority " +
+                "approves it; the claims service checks their role and the amount, and records the decision under their login."
+        );
+        var toolCall = new ToolCallUpdate(
+            "approval-" + UUID.randomUUID(),
+            title,
+            "Approve",
+            ToolKind.OTHER,
+            ToolCallStatus.PENDING,
+            List.of(new ToolCallContentBlock("content", description)),
+            null,
+            Map.of("claimNumber", approval.claimNumber(), "amount", approval.amount()),
+            null,
+            null
+        );
+        List<PermissionOption> options = List.of(
+            new PermissionOption(APPROVE, "Approve " + dollars, PermissionOptionKind.ALLOW_ONCE),
+            new PermissionOption(DECLINE, "Decline", PermissionOptionKind.REJECT_ONCE)
+        );
+        LOG.info("Asking for approval of {} on {} in {}", dollars, approval.claimNumber(), context.getSessionId());
+        String outcome;
+        try {
+            RequestPermissionResponse answer = context
+                .client()
+                .requestPermission(
+                    new RequestPermissionRequest(context.getSessionId(), toolCall, options, ClaimsMeta.forApproval(approval, actor))
+                );
+            outcome = outcome(answer, dollars);
+        } catch (RuntimeException e) {
+            LOG.warn("The approval request in {} failed: {}", context.getSessionId(), e.getMessage());
+            outcome = "No one answered the approval request.";
+        }
+        context.sendMessage("\n\n" + outcome);
+    }
+
+    private static String outcome(RequestPermissionResponse answer, String dollars) {
+        if (!(answer.outcome() instanceof PermissionSelected selected)) {
+            return "No one answered the approval request.";
+        }
+        Actor answeredBy = ClaimsMeta.actor(answer.meta());
+        if (answeredBy == null) {
+            return "The approval was declined.";
+        }
+        String name = answeredBy.login().substring(0, 1).toUpperCase() + answeredBy.login().substring(1);
+        return APPROVE.equals(selected.optionId())
+            ? name + " approved " + dollars + ", and it's recorded on the claim."
+            : name + " declined the approval; nothing is recorded.";
     }
 
     private String instructions(String claimNumber) {
@@ -91,9 +212,13 @@ public class ClaimsAgent implements AutoCloseable {
         "clause 2.1", and name the files you used. Say what is missing when the evidence does not settle a question. \
         Your answers are shown as Markdown: use short paragraphs, headings, bulleted lists and bold, and no tables. \
         When asked to draft the decision, write it with the Write tool to %s in the working directory, and to no \
-        other file; writing asks the adjuster's permission. A draft is not an approval: you never approve or decline \
-        a claim. A person records the decision, and an adjuster may approve at most $%s after the deductible; above \
-        that the supervisor approves.""".formatted(
+        other file; writing asks the adjuster's permission. End the draft with one line of its own, "Payable: " and \
+        the amount you recommend paying in whole dollars, digits only, no $ sign or commas (for example \
+        "Payable: 37500"). A draft is not an approval: you never approve or decline a claim. Once the draft is \
+        written, the desk asks a person to approve that amount. A person records the \
+        decision, and an adjuster may approve at most $%s after the deductible; above that the supervisor approves. \
+        People may also talk among themselves in the conversation; what they said since your last turn is given to \
+        you at the start of your next one, as context.""".formatted(
             claimNumber,
             WorkingDirectory.SCHEDULE,
             WorkingDirectory.DRAFT,

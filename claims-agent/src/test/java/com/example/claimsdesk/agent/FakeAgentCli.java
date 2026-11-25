@@ -40,7 +40,9 @@ import java.util.stream.Stream;
  *
  * <p>A prompt "write FILE" asks permission to write FILE in its working directory, as Claude Code's Write tool
  * does (raw input {@code file_path} and {@code content}; options "always", "once" and "no"), writes it if allowed,
- * and says who answered. A prompt that mentions "permission" asks to read a file outside its directory.
+ * and says who answered; "write FILE payable N" ends the content with the line {@code Payable: N}, as the agent's
+ * instructions ask of a decision draft. A prompt that mentions "permission" asks to read a file outside its directory.
+ * It answers with the whole prompt's text too ("Prompt: ..."), so tests can see what the application sent.
  */
 public final class FakeAgentCli {
 
@@ -70,17 +72,21 @@ public final class FakeAgentCli {
                 context.sendMessage("Files: " + files(session.cwd()) + ". ");
                 context.sendMessage("Mode: " + session.mode().get() + ". ");
                 context.sendMessage("Sender: " + sender(request.meta()) + ". ");
+                context.sendMessage("Prompt: " + text(request).replace('\n', ' ') + ". ");
                 Map<String, Object> received = new HashMap<>();
                 received.put("session/new", session.meta());
                 received.put("session/prompt", request.meta());
-                Matcher write = Pattern.compile("write (\\S+)").matcher(text(request));
+                Matcher write = Pattern.compile("write (\\S+)(?: payable (\\d+))?").matcher(text(request));
                 if (write.find()) {
                     Path file = session.cwd().resolve(write.group(1));
-                    RequestPermissionResponse answer = context.client().requestPermission(writeRequest(context.getSessionId(), file));
+                    String content = write.group(2) == null ? DRAFT_CONTENT : DRAFT_CONTENT + "Payable: " + write.group(2) + "\n";
+                    RequestPermissionResponse answer = context
+                        .client()
+                        .requestPermission(writeRequest(context.getSessionId(), file, content));
                     received.put("permission/answer", answer.meta());
                     boolean allowed = answer.outcome() instanceof PermissionSelected selected && !selected.optionId().equals("reject");
                     if (allowed) {
-                        write(file);
+                        write(file, content);
                     }
                     String option = answer.outcome() instanceof PermissionSelected selected ? selected.optionId() : "cancelled";
                     context.sendMessage("Write " + option + " by " + sender(answer.meta()) + ". ");
@@ -97,7 +103,7 @@ public final class FakeAgentCli {
 
     static final String DRAFT_CONTENT = "Draft decision: covered under clause 2.2; $37,500 payable after the deductible.\n";
 
-    private static RequestPermissionRequest writeRequest(String sessionId, Path file) {
+    private static RequestPermissionRequest writeRequest(String sessionId, Path file, String content) {
         var toolCall = new ToolCallUpdate(
             "write-1",
             "Write " + file,
@@ -106,7 +112,7 @@ public final class FakeAgentCli {
             ToolCallStatus.PENDING,
             null,
             List.of(new ToolCallLocation(file.toString(), null)),
-            Map.of("file_path", file.toString(), "content", DRAFT_CONTENT),
+            Map.of("file_path", file.toString(), "content", content),
             null,
             null
         );
@@ -118,9 +124,9 @@ public final class FakeAgentCli {
         return new RequestPermissionRequest(sessionId, toolCall, options);
     }
 
-    private static void write(Path file) {
+    private static void write(Path file, String content) {
         try {
-            Files.writeString(file, DRAFT_CONTENT);
+            Files.writeString(file, content);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

@@ -7,20 +7,33 @@ import com.example.claimsdesk.security.ClaimAccess;
 import com.example.claimsdesk.service.PermissionDesk;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * What is waiting for a person, for the home page: the claims the caller may see whose conversation has a permission
- * request no one has answered yet. Read only; the answer is still given in the claim's conversation.
+ * What is waiting for a person, for the home page: the requests no one has answered yet in the conversations of the
+ * claims the caller may see. Read only; the answer is still given in the claim's conversation, where the server checks
+ * it again.
  */
 @RestController
 public class ClaimWaitingResource {
 
-    /** A claim with a request waiting for an answer. */
-    public record Waiting(Long claimId, String claimNumber) {}
+    /**
+     * A request waiting for an answer, on a claim: a draft {@code write} or an {@code approval} of {@code amount}, the
+     * role that may answer it ({@code supervisor} or {@code adjuster}; {@code null}: anyone who may see the claim), and
+     * whether the caller may.
+     */
+    public record Waiting(
+        Long claimId,
+        String claimNumber,
+        String requestId,
+        String kind,
+        @Nullable String amount,
+        @Nullable String requiredRole,
+        boolean needsMe
+    ) {}
 
     private final PermissionDesk permissionDesk;
     private final ClaimRepository claimRepository;
@@ -32,18 +45,30 @@ public class ClaimWaitingResource {
         this.claimAccess = claimAccess;
     }
 
-    /** {@code GET /api/claims/waiting}: the same claims as {@code GET /api/claims} would show, only those waiting. */
+    /** {@code GET /api/claims/waiting}: on the same claims as {@code GET /api/claims} would show, only those waiting. */
     @GetMapping("/api/claims/waiting")
     public List<Waiting> waiting(Authentication authentication) {
         Actor actor = Actors.of(authentication);
         return permissionDesk
-            .claimsWithPendingRequests()
+            .pending()
             .stream()
-            .map(claimRepository::findOneWithToOneRelationships)
-            .flatMap(Optional::stream)
-            .filter(claim -> claimAccess.canSee(claim, actor))
-            .map(claim -> new Waiting(claim.getId(), claim.getClaimNumber()))
+            .filter(asked -> visible(asked.claimId(), actor))
+            .map(asked ->
+                new Waiting(
+                    asked.claimId(),
+                    asked.claimNumber(),
+                    asked.requestId(),
+                    asked.kind(),
+                    asked.amount(),
+                    asked.requiredRole(),
+                    asked.roleAllows(actor)
+                )
+            )
             .sorted(Comparator.comparing(Waiting::claimNumber))
             .toList();
+    }
+
+    private boolean visible(Long claimId, Actor actor) {
+        return claimRepository.findOneWithToOneRelationships(claimId).filter(claim -> claimAccess.canSee(claim, actor)).isPresent();
     }
 }

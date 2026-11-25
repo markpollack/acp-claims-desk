@@ -2,6 +2,7 @@ package com.example.claimsdesk.service;
 
 import com.agentclientprotocol.sdk.client.AcpSyncClient;
 import com.agentclientprotocol.sdk.spec.AcpSchema.CloseSessionRequest;
+import com.agentclientprotocol.sdk.spec.AcpSchema.ContentBlock;
 import com.agentclientprotocol.sdk.spec.AcpSchema.NewSessionRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.PromptRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.TextContent;
@@ -24,6 +25,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -42,17 +44,29 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * Chat with the agent about a claim: one conversation per claim, shared by everyone who may see the claim (its
  * adjuster, and a supervisor who joins). It talks to the agent through the in-process ACP client.
  *
- * <p>Messages queue, one turn at a time, and each prompt carries its own sender in {@code _meta}, taken from the
- * server's authenticated principal. When a person has allowed the decision draft, the draft joins the claim's
- * timeline at the end of the turn: a note, not an approval.
+ * <p>Messages for the agent queue, one turn at a time, and each prompt carries its own sender in {@code _meta}, taken
+ * from the server's authenticated principal. A message for the people only starts no turn: everyone sees it, and the
+ * agent is given it, as context, at the start of its next turn. When a person has allowed the decision draft, the
+ * draft joins the claim's timeline before the agent asks for its approval, or at the end of the turn: a note, not an
+ * approval.
  */
 @Service
 public class ChatService {
 
     private static final Logger LOG = LoggerFactory.getLogger(ChatService.class);
 
-    /** An open conversation: its record, its ACP session and directory, and its queue of turns. */
-    public record OpenConversation(Long conversationId, Long claimId, String sessionId, Path workingDirectory, ExecutorService turns) {}
+    /**
+     * An open conversation: its record, its ACP session and directory, its queue of turns, and what people said to each
+     * other since the agent's last turn.
+     */
+    public record OpenConversation(
+        Long conversationId,
+        Long claimId,
+        String sessionId,
+        Path workingDirectory,
+        ExecutorService turns,
+        List<String> saidToPeople
+    ) {}
 
     private final ObjectProvider<AcpSyncClient> agent;
     private final ChatEvents events;
@@ -116,13 +130,23 @@ public class ChatService {
         return events.subscribe(current(claimId, actor).sessionId(), actor);
     }
 
-    /** Queues a message for the agent, from the actor; the answer arrives on the conversation's stream. */
-    public void send(Long claimId, Actor actor, String text) {
+    /**
+     * A message from the actor. For the agent, it queues a turn, and the answer arrives on the conversation's stream.
+     * For the people only, it is shown at once and kept for the agent's next turn.
+     */
+    public void send(Long claimId, Actor actor, String text, boolean toAgent) {
         OpenConversation conversation = current(claimId, actor);
         String sessionId = conversation.sessionId();
-        var request = new PromptRequest(sessionId, List.of(new TextContent(text)), ClaimsMeta.from(actor));
+        if (!toAgent) {
+            synchronized (conversation.saidToPeople()) {
+                conversation.saidToPeople().add(actor.login() + " (to people): " + text);
+                events.said(sessionId, actor.login(), text, false);
+            }
+            return;
+        }
         conversation.turns().execute(() -> {
-            events.said(sessionId, actor.login(), text);
+            events.said(sessionId, actor.login(), text, true);
+            var request = new PromptRequest(sessionId, prompt(conversation, text), ClaimsMeta.from(actor));
             try {
                 events.done(sessionId, agent.getObject().prompt(request).stopReason().value());
             } catch (RuntimeException e) {
@@ -145,8 +169,8 @@ public class ChatService {
         if (started != null) {
             OpenConversation conversation = started.join();
             conversation.turns().shutdownNow();
-            agent.getObject().closeSession(new CloseSessionRequest(conversation.sessionId()));
             permissions.closed(conversation.sessionId());
+            agent.getObject().closeSession(new CloseSessionRequest(conversation.sessionId()));
             events.end(conversation.sessionId());
         }
     }
@@ -154,6 +178,19 @@ public class ChatService {
     @PreDestroy
     void stop() {
         open.values().forEach(started -> started.thenAccept(conversation -> conversation.turns().shutdownNow()));
+    }
+
+    /** The message, after what the people said to each other since the agent's last turn, if anything. */
+    private static List<ContentBlock> prompt(OpenConversation conversation, String text) {
+        List<String> said;
+        synchronized (conversation.saidToPeople()) {
+            said = List.copyOf(conversation.saidToPeople());
+            conversation.saidToPeople().clear();
+        }
+        if (said.isEmpty()) {
+            return List.of(new TextContent(text));
+        }
+        return List.of(new TextContent("Since your last turn:\n" + String.join("\n", said)), new TextContent(text));
     }
 
     private OpenConversation start(Claim claim, Actor actor) {
@@ -172,8 +209,16 @@ public class ChatService {
         Conversation conversation = conversationRepository.save(
             new Conversation().claim(claim).workingDirectory(workingDirectory.toString()).createdAt(Instant.now()).acpSessionId(sessionId)
         );
-        permissions.opened(sessionId, claim.getId(), workingDirectory);
-        return new OpenConversation(conversation.getId(), claim.getId(), sessionId, workingDirectory, Executors.newSingleThreadExecutor());
+        OpenConversation started = new OpenConversation(
+            conversation.getId(),
+            claim.getId(),
+            sessionId,
+            workingDirectory,
+            Executors.newSingleThreadExecutor(),
+            new ArrayList<>()
+        );
+        permissions.opened(sessionId, claim.getId(), claim.getClaimNumber(), workingDirectory, () -> recordAllowedDraft(started));
+        return started;
     }
 
     private void addParticipant(Long conversationId, Actor actor) {
@@ -188,7 +233,10 @@ public class ChatService {
         );
     }
 
-    /** Adds the draft a person allowed to the claim's timeline, if the file holds what they allowed. */
+    /**
+     * Adds the draft a person allowed to the claim's timeline, if the file holds what they allowed. Called before the
+     * agent's approval request is shown and at the end of each turn; the draft is recorded once.
+     */
     private void recordAllowedDraft(OpenConversation conversation) {
         permissions.takeAllowedDraft(conversation.sessionId()).ifPresent(draft -> {
             Path file = conversation.workingDirectory().resolve(WorkingDirectory.DRAFT);

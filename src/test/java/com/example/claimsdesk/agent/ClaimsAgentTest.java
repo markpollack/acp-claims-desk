@@ -9,6 +9,8 @@ import com.agentclientprotocol.sdk.client.AcpSyncClient;
 import com.agentclientprotocol.sdk.spec.AcpSchema.AgentMessageChunk;
 import com.agentclientprotocol.sdk.spec.AcpSchema.CloseSessionRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.NewSessionRequest;
+import com.agentclientprotocol.sdk.spec.AcpSchema.PermissionOption;
+import com.agentclientprotocol.sdk.spec.AcpSchema.PermissionOptionKind;
 import com.agentclientprotocol.sdk.spec.AcpSchema.PermissionSelected;
 import com.agentclientprotocol.sdk.spec.AcpSchema.PromptRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.RequestPermissionRequest;
@@ -72,7 +74,8 @@ class ClaimsAgentTest {
             })
             .requestPermissionHandler(request -> {
                 permissionsAsked.add(request);
-                return new RequestPermissionResponse(new PermissionSelected("once"), ClaimsMeta.from(alice()));
+                String option = ClaimsMeta.approval(request.meta()) != null ? ClaimsAgent.APPROVE : "once";
+                return new RequestPermissionResponse(new PermissionSelected(option), ClaimsMeta.from(alice()));
             })
             .build();
         client.initialize();
@@ -135,6 +138,37 @@ class ClaimsAgentTest {
             .satisfies(request -> assertThat(ClaimsMeta.actor(request.meta())).isEqualTo(bob()));
         assertThat(text()).contains("Sender: bob.").contains("Write once by alice.");
         assertThat(chunks.getLast().meta()).containsEntry("permission/answer", ClaimsMeta.from(alice()));
+    }
+
+    @Test
+    void aDraftEndingWithAPayableLineMakesTheAgentAskForApprovalOnceAndSayWhatThePersonAnswered() {
+        String sessionId = client
+            .newSession(new NewSessionRequest(workRoot.resolve("c6").toString(), List.of(), null, session(bob())))
+            .sessionId();
+        client.prompt(new PromptRequest(sessionId, List.of(new TextContent("write decision-draft.md payable 37500")), ClaimsMeta.from(bob())));
+
+        assertThat(permissionsAsked).hasSize(2);
+        RequestPermissionRequest approval = permissionsAsked.get(1);
+        assertThat(ClaimsMeta.approval(approval.meta())).isEqualTo(new ClaimsMeta.Approval("CLM-2026-0001", "37500"));
+        assertThat(ClaimsMeta.actor(approval.meta())).as("asked in bob's turn").isEqualTo(bob());
+        assertThat(approval.toolCall().title()).isEqualTo("Approve $37,500 for CLM-2026-0001?");
+        assertThat(approval.options())
+            .extracting(PermissionOption::kind)
+            .containsExactly(PermissionOptionKind.ALLOW_ONCE, PermissionOptionKind.REJECT_ONCE);
+        assertThat(text()).endsWith("Alice approved $37,500, and it's recorded on the claim.");
+
+        client.prompt(new PromptRequest(sessionId, List.of(new TextContent("Anything else?")), ClaimsMeta.from(bob())));
+        assertThat(permissionsAsked).as("the same draft is not asked about again").hasSize(2);
+    }
+
+    @Test
+    void aDraftWithoutAPayableLineAsksForNoApproval() {
+        String sessionId = client
+            .newSession(new NewSessionRequest(workRoot.resolve("c7").toString(), List.of(), null, session(bob())))
+            .sessionId();
+        client.prompt(new PromptRequest(sessionId, List.of(new TextContent("write decision-draft.md")), ClaimsMeta.from(bob())));
+
+        assertThat(permissionsAsked).singleElement().satisfies(request -> assertThat(ClaimsMeta.approval(request.meta())).isNull());
     }
 
     @Test

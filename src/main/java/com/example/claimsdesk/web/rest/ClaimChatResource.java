@@ -13,6 +13,7 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -27,13 +28,16 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 /**
  * Chat with the agent about a claim. Open (or join) the claim's conversation, read its server-sent event stream, post
  * messages, and answer the agent's permission requests; the agent's answer arrives on the stream. The person acting is
- * always the authenticated principal.
+ * always the authenticated principal. Answering an approval request records the decision through the claims service:
+ * 403 if the person may not answer it, 400 with the service's reason if it refuses the amount; either way the request
+ * stays pending.
  */
 @RestController
 @RequestMapping("/api/claims/{claimId}/conversation")
 public class ClaimChatResource {
 
-    public record NewMessage(@NotBlank @Size(max = 4000) String text) {}
+    /** A message; {@code toAgent} false for the people only (no agent turn). Absent, it is for the agent. */
+    public record NewMessage(@NotBlank @Size(max = 4000) String text, Boolean toAgent) {}
 
     public record Answer(@NotNull Boolean allow) {}
 
@@ -56,7 +60,7 @@ public class ClaimChatResource {
 
     @PostMapping("/messages")
     public ResponseEntity<Void> send(@PathVariable Long claimId, @Valid @RequestBody NewMessage message, Authentication authentication) {
-        chatService.send(claimId, Actors.of(authentication), message.text());
+        chatService.send(claimId, Actors.of(authentication), message.text(), !Boolean.FALSE.equals(message.toAgent()));
         return ResponseEntity.accepted().build();
     }
 
@@ -80,6 +84,16 @@ public class ClaimChatResource {
     @ExceptionHandler({ NoConversationException.class, NoSuchClaimException.class })
     ResponseEntity<Void> notFound() {
         return ResponseEntity.notFound().build();
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    ResponseEntity<String> forbidden(AccessDeniedException e) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(e.getMessage());
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    ResponseEntity<String> refused(IllegalArgumentException e) {
+        return ResponseEntity.badRequest().body(e.getMessage());
     }
 
     @ExceptionHandler(StaleAnswerException.class)

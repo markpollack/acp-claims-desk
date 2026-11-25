@@ -37,7 +37,8 @@ public class ChatEvents {
     private static final Logger LOG = LoggerFactory.getLogger(ChatEvents.class);
     private static final Duration STREAM_TIMEOUT = Duration.ofMinutes(30);
 
-    public record Said(String login, String text) {}
+    /** What a person said; {@code toAgent} false when it was for the people only, and started no agent turn. */
+    public record Said(String login, String text, boolean toAgent) {}
 
     public record Message(String text) {}
 
@@ -45,9 +46,21 @@ public class ChatEvents {
 
     /**
      * A permission request, or what became of it: {@code pending} (with an id to answer and the content it would
-     * write), {@code refused} by the server, {@code allowed} or {@code rejected} by a person, or {@code expired}.
+     * write), {@code refused} by the server, {@code allowed} or {@code rejected} by a person, or {@code expired}. Its
+     * {@code kind} is {@code write} (Claude Code's draft write: anyone who may see the claim answers) or
+     * {@code approval} (the agent asks a person to approve {@code amount}: only {@code requiredRole} answers, which the
+     * server works out from the amount).
      */
-    public record Permission(@Nullable String id, @Nullable String title, @Nullable String content, String status, @Nullable String by) {}
+    public record Permission(
+        @Nullable String id,
+        @Nullable String title,
+        @Nullable String content,
+        String status,
+        @Nullable String by,
+        String kind,
+        @Nullable String amount,
+        @Nullable String requiredRole
+    ) {}
 
     public record Note(Long id, String kind, String author) {}
 
@@ -128,8 +141,8 @@ public class ChatEvents {
         }
     }
 
-    public void said(String sessionId, String login, String text) {
-        publish(sessionId, "said", new Said(login, text));
+    public void said(String sessionId, String login, String text, boolean toAgent) {
+        publish(sessionId, "said", new Said(login, text, toAgent));
     }
 
     public void permission(String sessionId, Permission permission) {
