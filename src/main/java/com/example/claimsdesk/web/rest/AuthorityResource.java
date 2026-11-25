@@ -1,103 +1,74 @@
 package com.example.claimsdesk.web.rest;
 
-import com.example.claimsdesk.domain.Authority;
-import com.example.claimsdesk.repository.AuthorityRepository;
-import com.example.claimsdesk.web.rest.errors.BadRequestAlertException;
+import com.example.claimsdesk.core.domain.Authority;
+import com.example.claimsdesk.core.users.AuthorityService;
+import com.example.claimsdesk.security.Actors;
 import jakarta.validation.Valid;
 import java.net.URI;
-import java.net.URISyntaxException;
 import java.util.List;
-import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 import tech.jhipster.web.util.HeaderUtil;
 import tech.jhipster.web.util.ResponseUtil;
 
-/**
- * REST controller for managing {@link com.example.claimsdesk.domain.Authority}.
- */
+/** {@code /api/authorities}: the roles, for the user management screens; {@code ROLE_ADMIN} only. */
 @RestController
 @RequestMapping("/api/authorities")
-@Transactional(rollbackFor = Exception.class)
 public class AuthorityResource {
 
     private static final Logger LOG = LoggerFactory.getLogger(AuthorityResource.class);
 
-    private static final String ENTITY_NAME = "adminAuthority";
-
     @Value("${jhipster.clientApp.name:claimsdesk}")
     private String applicationName;
 
-    private final AuthorityRepository authorityRepository;
+    private final AuthorityService authorities;
 
-    public AuthorityResource(AuthorityRepository authorityRepository) {
-        this.authorityRepository = authorityRepository;
+    public AuthorityResource(AuthorityService authorities) {
+        this.authorities = authorities;
     }
 
-    /**
-     * {@code POST  /authorities} : Create a new authority.
-     *
-     * @param authority the authority to create.
-     * @return the {@link ResponseEntity} with status {@code 201 (Created)} and with body the new authority, or with status {@code 400 (Bad Request)} if the authority already has an ID.
-     * @throws URISyntaxException if the Location URI syntax is incorrect.
-     */
     @PostMapping("")
     @PreAuthorize("hasAnyAuthority('ROLE_ADMIN')")
-    public ResponseEntity<Authority> createAuthority(@Valid @RequestBody Authority authority) throws URISyntaxException {
+    public ResponseEntity<Authority> createAuthority(@Valid @RequestBody Authority authority, Authentication authentication) {
         LOG.debug("REST request to save Authority : {}", authority);
-        if (authorityRepository.existsById(authority.getName())) {
-            throw new BadRequestAlertException("authority already exists", ENTITY_NAME, "idexists");
-        }
-        authority = authorityRepository.save(authority);
-        return ResponseEntity.created(new URI("/api/authorities/" + authority.getName()))
-            .headers(HeaderUtil.createEntityCreationAlert(applicationName, false, ENTITY_NAME, authority.getName()))
-            .body(authority);
+        Authority created = authorities.create(authority, Actors.of(authentication));
+        return ResponseEntity.created(URI.create("/api/authorities/" + created.getName()))
+            .headers(HeaderUtil.createEntityCreationAlert(applicationName, false, AuthorityService.ENTITY_NAME, created.getName()))
+            .body(created);
     }
 
-    /**
-     * {@code GET  /authorities} : get all the Authorities.
-     *
-     * @return the {@link ResponseEntity} with status {@code 200 (OK)} and the list of Authorities in body.
-     */
     @GetMapping("")
     @PreAuthorize("hasAnyAuthority('ROLE_ADMIN')")
-    public List<Authority> getAllAuthorities() {
+    public List<Authority> getAllAuthorities(Authentication authentication) {
         LOG.debug("REST request to get all Authorities");
-        return authorityRepository.findAll();
+        return authorities.all(Actors.of(authentication));
     }
 
-    /**
-     * {@code GET  /authorities/:id} : get the "id" authority.
-     *
-     * @param id the id of the authority to retrieve.
-     * @return the {@link ResponseEntity} with status {@code 200 (OK)} and with body the authority, or with status {@code 404 (Not Found)}.
-     */
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyAuthority('ROLE_ADMIN')")
-    public ResponseEntity<Authority> getAuthority(@PathVariable("id") String id) {
+    public ResponseEntity<Authority> getAuthority(@PathVariable("id") String id, Authentication authentication) {
         LOG.debug("REST request to get Authority : {}", id);
-        Optional<Authority> authority = authorityRepository.findById(id);
-        return ResponseUtil.wrapOrNotFound(authority);
+        return ResponseUtil.wrapOrNotFound(authorities.one(id, Actors.of(authentication)));
     }
 
-    /**
-     * {@code DELETE  /authorities/:id} : delete the "id" authority.
-     *
-     * @param id the id of the authority to delete.
-     * @return the {@link ResponseEntity} with status {@code 204 (NO_CONTENT)}.
-     */
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyAuthority('ROLE_ADMIN')")
-    public ResponseEntity<Void> deleteAuthority(@PathVariable("id") String id) {
+    public ResponseEntity<Void> deleteAuthority(@PathVariable("id") String id, Authentication authentication) {
         LOG.debug("REST request to delete Authority : {}", id);
-        authorityRepository.deleteById(id);
+        authorities.delete(id, Actors.of(authentication));
         return ResponseEntity.noContent()
-            .headers(HeaderUtil.createEntityDeletionAlert(applicationName, false, ENTITY_NAME, id))
+            .headers(HeaderUtil.createEntityDeletionAlert(applicationName, false, AuthorityService.ENTITY_NAME, id))
             .build();
     }
 }

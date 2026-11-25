@@ -1,6 +1,6 @@
 package com.example.claimsdesk.web.rest;
 
-import static com.example.claimsdesk.domain.PolicyHolderAsserts.*;
+import static com.example.claimsdesk.core.domain.PolicyHolderAsserts.*;
 import static com.example.claimsdesk.web.rest.TestUtil.createUpdateProxyForBean;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
@@ -8,9 +8,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.example.claimsdesk.IntegrationTest;
-import com.example.claimsdesk.domain.PolicyHolder;
-import com.example.claimsdesk.repository.PolicyHolderRepository;
-import com.example.claimsdesk.security.AuthoritiesConstants;
+import com.example.claimsdesk.core.AuthoritiesConstants;
+import com.example.claimsdesk.core.data.PolicyHolderRepository;
+import com.example.claimsdesk.core.domain.PolicyHolder;
 import jakarta.persistence.EntityManager;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicLong;

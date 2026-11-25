@@ -1,5 +1,6 @@
 package com.example.claimsdesk.security;
 
+import com.example.claimsdesk.core.AuthoritiesConstants;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;

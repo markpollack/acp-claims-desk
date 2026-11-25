@@ -6,8 +6,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import com.example.claimsdesk.IntegrationTest;
-import com.example.claimsdesk.config.Constants;
-import com.example.claimsdesk.domain.User;
+import com.example.claimsdesk.core.Constants;
+import com.example.claimsdesk.core.domain.User;
 import jakarta.mail.Multipart;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeBodyPart;

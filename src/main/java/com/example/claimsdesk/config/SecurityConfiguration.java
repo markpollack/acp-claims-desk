@@ -2,6 +2,7 @@ package com.example.claimsdesk.config;
 
 import static org.springframework.security.config.Customizer.withDefaults;
 
+import com.example.claimsdesk.core.AuthoritiesConstants;
 import com.example.claimsdesk.security.*;
 import com.example.claimsdesk.web.filter.SpaWebFilter;
 import org.springframework.context.annotation.Bean;

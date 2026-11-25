@@ -308,7 +308,7 @@
             </resource>
         </resources>
         <plugins>
-            <!-- The agent, shared with the Quarkus and Micronaut apps: claims-agent/ is compiled into each app. -->
+            <!-- The agent and the core, shared with the Quarkus and Micronaut apps: claims-agent/ and claims-core/ are compiled into each app. -->
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>build-helper-maven-plugin</artifactId>
@@ -321,6 +321,7 @@
                         <configuration>
                             <sources>
                                 <source>claims-agent/src/main/java</source>
+                                <source>claims-core/src/main/java</source>
                             </sources>
                         </configuration>
                     </execution>
@@ -333,6 +334,7 @@
                         <configuration>
                             <sources>
                                 <source>claims-agent/src/test/java</source>
+                                <source>claims-core/src/test/java</source>
                             </sources>
                             <resources>
                                 <resource>

@@ -63,10 +63,32 @@ public class ExceptionTranslator extends ResponseEntityExceptionHandler {
     }
 
     @ExceptionHandler
-    public ResponseEntity<Object> handleAnyException(Throwable ex, NativeWebRequest request) {
-        LOG.debug("Converting Exception to Problem Details:", ex);
+    public ResponseEntity<Object> handleAnyException(Throwable thrown, NativeWebRequest request) {
+        LOG.debug("Converting Exception to Problem Details:", thrown);
+        Throwable ex = fromCore(thrown);
+        if (ex != thrown && ex instanceof ErrorResponseException translated) {
+            // as Spring answers an ErrorResponseException thrown directly: no alert headers
+            return handleErrorResponseException(translated, translated.getHeaders(), translated.getStatusCode(), request);
+        }
         ProblemDetailWithCause pdCause = wrapAndCustomizeProblem(ex, request);
         return handleExceptionInternal((Exception) ex, pdCause, buildHeaders(ex), HttpStatusCode.valueOf(pdCause.getStatus()), request);
+    }
+
+    /** The core's refusals, as the Spring exceptions this translator already answers the client's way. */
+    private static Throwable fromCore(Throwable ex) {
+        if (ex instanceof com.example.claimsdesk.core.error.BadRequestException e) {
+            return new BadRequestAlertException(e.getMessage(), e.entityName(), e.errorKey());
+        }
+        if (ex instanceof com.example.claimsdesk.core.error.ForbiddenException e) {
+            return new AccessDeniedException(e.getMessage());
+        }
+        if (ex instanceof com.example.claimsdesk.core.error.NotFoundException e) {
+            return new NotFoundAlertException(e.getMessage());
+        }
+        if (ex instanceof com.example.claimsdesk.core.users.AccountException e) {
+            return new AccountResourceException(e.getMessage());
+        }
+        return ex;
     }
 
     @SuppressWarnings("java:S2638")
@@ -89,13 +111,13 @@ public class ExceptionTranslator extends ResponseEntityExceptionHandler {
 
     private ProblemDetailWithCause getProblemDetailWithCause(Throwable ex) {
         if (
-            ex instanceof com.example.claimsdesk.service.UsernameAlreadyUsedException
+            ex instanceof com.example.claimsdesk.core.users.UsernameAlreadyUsedException
         ) return (ProblemDetailWithCause) new LoginAlreadyUsedException().getBody();
         if (
-            ex instanceof com.example.claimsdesk.service.EmailAlreadyUsedException
+            ex instanceof com.example.claimsdesk.core.users.EmailAlreadyUsedException
         ) return (ProblemDetailWithCause) new EmailAlreadyUsedException().getBody();
         if (
-            ex instanceof com.example.claimsdesk.service.InvalidPasswordException
+            ex instanceof com.example.claimsdesk.core.users.InvalidPasswordException
         ) return (ProblemDetailWithCause) new InvalidPasswordException().getBody();
 
         if (

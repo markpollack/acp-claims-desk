@@ -1,11 +1,11 @@
 package com.example.claimsdesk.web.rest;
 
-import com.example.claimsdesk.domain.Claim;
-import com.example.claimsdesk.domain.ClaimNote;
+import com.example.claimsdesk.core.claims.ClaimDecisionService;
+import com.example.claimsdesk.core.claims.ClaimParticularsService;
+import com.example.claimsdesk.core.claims.ClaimParticularsService.Particulars;
+import com.example.claimsdesk.core.domain.Claim;
+import com.example.claimsdesk.core.domain.ClaimNote;
 import com.example.claimsdesk.security.Actors;
-import com.example.claimsdesk.service.ClaimDecisionService;
-import com.example.claimsdesk.service.ClaimParticularsService;
-import com.example.claimsdesk.service.ClaimParticularsService.Particulars;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * A claim's timeline, the approval a person records (the agent's draft is not one), and the claim's particulars as the
- * claim page shows them, with the payable maximum the code computes.
+ * claim page shows them, with the payable maximum the code computes. The core's services decide; this translates.
  */
 @RestController
 @RequestMapping("/api/claims/{claimId}")

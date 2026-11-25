@@ -1,14 +1,14 @@
 package com.example.claimsdesk.web.rest;
 
-import static com.example.claimsdesk.domain.AuthorityAsserts.*;
+import static com.example.claimsdesk.core.domain.AuthorityAsserts.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.example.claimsdesk.IntegrationTest;
-import com.example.claimsdesk.domain.Authority;
-import com.example.claimsdesk.repository.AuthorityRepository;
+import com.example.claimsdesk.core.data.AuthorityRepository;
+import com.example.claimsdesk.core.domain.Authority;
 import jakarta.persistence.EntityManager;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;

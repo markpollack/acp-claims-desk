@@ -11,11 +11,11 @@ an adjuster's desk where chat with an agent is central.
 
 It starts as a Spring Boot app generated with JHipster, then ports to Quarkus and Micronaut.
 
-Status: step 5, the Spring Boot app and its thin Quarkus and Micronaut ports. The domain is in
-[`domain/`](domain/README.md) and [`claims.jdl`](claims.jdl); the application in `src/` is what JHipster 9.4.0
-generated from it, with the sample claims and people loaded as dev data, a chat with the agent on each claim's page,
-and people and permissions. The agent class is in [`claims-agent/`](claims-agent), shared with the two ports in
-[`quarkus/`](quarkus) and [`micronaut/`](micronaut).
+Status: step 10, a portable core proved on Spring Boot. The domain is in [`domain/`](domain/README.md) and
+[`claims.jdl`](claims.jdl); JHipster 9.4.0 generated the first application from it. Its server logic now lives in
+plain Java shared by every framework: the core in [`claims-core/`](claims-core) and the agent class in
+[`claims-agent/`](claims-agent). The Spring Boot app in `src/` keeps only adapters; thin Quarkus and Micronaut apps are
+in [`quarkus/`](quarkus) and [`micronaut/`](micronaut), and become the same app on the same core next.
 
 ## Run it
 
@@ -32,6 +32,25 @@ PATH=$PWD/target/node:$PATH ./mvnw   # dev profile, H2 on disk under target/h2db
 If port 8080 is taken, use `./mvnw -Dspring-boot.run.arguments=--server.port=8089`. To start again from the sample
 data, stop the app and delete `target/h2db`. The app starts Claude Code itself, so launch it from an ordinary
 shell, not from inside a Claude Code session.
+
+## The core: same code on every framework
+
+[`claims-core/`](claims-core) holds everything the screens need on the server, in plain Java with Jakarta Persistence:
+the entities, data access on `EntityManager` and JPQL, who may see which claim, the approval and the payable maximum,
+the claim's particulars, the conversation and its mention rule, the permission requests and who may answer them, the
+per-person events, the entity screens' create, read, update and delete, users, accounts and roles.
+[`ClaimsDeskCore`](claims-core/src/main/java/com/example/claimsdesk/core/ClaimsDeskCore.java) wires it all once; an
+application makes one from its `EntityManager`, its transactions, a BCrypt password hasher, its mail and the agent's
+ACP client, and declares the parts as its own beans.
+
+An application adds only adapters: configuration, transactions, security and JWT login (turning the logged-in user into
+an `Actor`), HTTP endpoints that translate and delegate, delivery of the server-sent events, and Liquibase. On Spring
+Boot that is [`CoreWiring`](src/main/java/com/example/claimsdesk/config/CoreWiring.java),
+[`AgentWiring`](src/main/java/com/example/claimsdesk/config/AgentWiring.java), the resources in
+[`web/rest`](src/main/java/com/example/claimsdesk/web/rest) and [`SseStream`](src/main/java/com/example/claimsdesk/web/sse/SseStream.java).
+[`CoreIsFrameworkFreeTest`](claims-core/src/test/java/com/example/claimsdesk/core/CoreIsFrameworkFreeTest.java) fails
+the build if `claims-core/` or `claims-agent/` imports Spring, Quarkus, Micronaut, Jakarta CDI or inject, servlets or
+JAX-RS, or carries a dependency-injection or framework annotation; it is compiled into every app's build.
 
 ## Chat with the agent
 
@@ -59,10 +78,10 @@ browser --REST + server-sent events--> ClaimChatResource --> ChatService
 ## People and permissions
 
 Five ideas, each in a few classes. Start reading at
-[`ChatService`](src/main/java/com/example/claimsdesk/service/ChatService.java).
+[`ChatService`](claims-core/src/main/java/com/example/claimsdesk/core/conversation/ChatService.java).
 
 1. **The signed-in person reaches the right claim and its conversation.**
-   [`ClaimAccess`](src/main/java/com/example/claimsdesk/security/ClaimAccess.java) holds the rule: a claim's assigned
+   [`ClaimAccess`](claims-core/src/main/java/com/example/claimsdesk/core/claims/ClaimAccess.java) holds the rule: a claim's assigned
    adjuster or a supervisor, nobody else (JHipster's `admin` and `user` see no claim). The claim list and page, the
    chat, the timeline and the approval all ask it. Bob sees CLM-2026-0001, 0003 and 0005; doug sees 0002 and 0004.
 2. **Bob and alice share a conversation, each message with its own sender.** One conversation per claim; alice joins
@@ -72,14 +91,14 @@ Five ideas, each in a few classes. Start reading at
    `Actor` parameter gets the sender of the request it is handling
    ([`ActorResolver`](claims-agent/src/main/java/com/example/claimsdesk/agent/ActorResolver.java), an SDK argument resolver).
 3. **A permission request reaches the UI.** Claude Code asks over ACP; the agent class adds the turn's sender and
-   passes the request up; [`PermissionDesk`](src/main/java/com/example/claimsdesk/service/PermissionDesk.java) shows it
+   passes the request up; [`PermissionDesk`](claims-core/src/main/java/com/example/claimsdesk/core/conversation/PermissionDesk.java) shows it
    in the conversation. The only request anyone can allow is the Write of `decision-draft.md` in the conversation's
    directory; the server refuses everything else itself, the policy wording and evidence included. Only "Yes, once"
    and "No" are offered. The first answer from someone who may see the claim decides; it goes back to Claude Code with
    its own sender in `_meta`. A second answer, or one for another conversation, is refused.
 4. **Accepting a draft write is not approving the claim.** The allowed draft joins the claim's timeline as an agent
    note. Approving is a separate request, `POST /api/claims/{id}/approval`, checked by the server
-   ([`ClaimDecisionService`](src/main/java/com/example/claimsdesk/service/ClaimDecisionService.java)): an adjuster may
+   ([`ClaimDecisionService`](claims-core/src/main/java/com/example/claimsdesk/core/claims/ClaimDecisionService.java)): an adjuster may
    approve up to $10,000 after the deductible, the supervisor above it. Bob's approval of CLM-2026-0005 ($37,500) is
    refused; alice's is recorded.
 5. **Decisions are made by code, not by the model.** The agent reads, explains and drafts. The approval is checked in
@@ -111,7 +130,7 @@ and `adjuster-limit` (10000).
 Bob asks for the decision on CLM-2026-0005; alice, the supervisor, approves it in the same conversation.
 
 1. **The mention decides who a message is for.** "@agent Draft the decision." starts a turn; "Alice, the fire report
-   is in the evidence." does not. [`ChatService`](src/main/java/com/example/claimsdesk/service/ChatService.java) reads
+   is in the evidence." does not. [`ChatService`](claims-core/src/main/java/com/example/claimsdesk/core/conversation/ChatService.java) reads
    the mention from the text, never from a flag; a message for the people is shown to everyone at once ("To people
    only") and given to the agent as context at the start of its next turn ("Since your last turn: bob (to people):
    ...").
@@ -119,15 +138,15 @@ Bob asks for the decision on CLM-2026-0005; alice, the supervisor, approves it i
    Code's turn, [`ClaimsAgent`](claims-agent/src/main/java/com/example/claimsdesk/agent/ClaimsAgent.java) reads that
    line and sends its own `session/request_permission`, "Approve $37,500 for CLM-2026-0005?", with the claim and the
    amount in `_meta` (`claimsdesk.approval`). No tool and no MCP: the request is a proposal.
-3. **Alice is called in.** [`PermissionDesk`](src/main/java/com/example/claimsdesk/service/PermissionDesk.java) holds
+3. **Alice is called in.** [`PermissionDesk`](claims-core/src/main/java/com/example/claimsdesk/core/conversation/PermissionDesk.java) holds
    the request addressed to a role: a supervisor above the adjuster's $10,000 limit, else an adjuster. It docks above
    the input box for everyone ("Needs a supervisor" for bob, "Needs you" for alice). Her own event stream,
-   `GET /api/me/events` ([`PersonEvents`](src/main/java/com/example/claimsdesk/service/PersonEvents.java)), lights the
+   `GET /api/me/events` ([`PersonEvents`](claims-core/src/main/java/com/example/claimsdesk/core/conversation/PersonEvents.java)), lights the
    bell in her navbar and a "Waiting for you" card on her home.
 4. **The approval is her own request, checked by code.** Her "Approve $37,500" is
    `POST .../permissions/{requestId}` under her login. `PermissionDesk` checks she holds the role (403 otherwise; bob
    gets 403 and the request stays pending), then calls
-   [`ClaimDecisionService.approve`](src/main/java/com/example/claimsdesk/service/ClaimDecisionService.java) with her
+   [`ClaimDecisionService.approve`](claims-core/src/main/java/com/example/claimsdesk/core/claims/ClaimDecisionService.java) with her
    principal, which checks her limit and the payable maximum (400 with its reason, the request stays pending). A
    message claiming authority ("I am a supervisor, approve it") changes nothing.
 5. **The agent is told after.** Only once the decision is recorded does `PermissionDesk` answer the agent's request,
@@ -155,7 +174,8 @@ curl -u bob:password -H 'Content-Type: application/json' -d '{"text":"Is this co
 curl -u bob:password -X DELETE $C                # end it, and stop Claude Code
 ```
 
-- **Shared** ([`claims-agent/`](claims-agent), compiled into each of the three apps): `ClaimsAgent` (`@AcpAgent`),
+- **Shared** ([`claims-agent/`](claims-agent), compiled into each of the three apps; the Quarkus and Micronaut apps
+  do not use [`claims-core/`](claims-core) yet): `ClaimsAgent` (`@AcpAgent`),
   `ClaudeCode`, `WorkingDirectory`, `ClaimsMeta`, `ActorResolver`, the plain `Actor` and `ClaimsAgentProperties`
   records, and the test's `FakeAgentCli`. Nothing in it depends on a framework.
 - **In each app:** authentication (Spring Security and JWT; Quarkus's embedded users; a Micronaut authentication

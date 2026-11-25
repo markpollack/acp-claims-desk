@@ -1,6 +1,6 @@
 package com.example.claimsdesk.web.rest;
 
-import static com.example.claimsdesk.domain.ConversationAsserts.*;
+import static com.example.claimsdesk.core.domain.ConversationAsserts.*;
 import static com.example.claimsdesk.web.rest.TestUtil.createUpdateProxyForBean;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
@@ -9,12 +9,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.example.claimsdesk.IntegrationTest;
-import com.example.claimsdesk.domain.Claim;
-import com.example.claimsdesk.domain.Conversation;
-import com.example.claimsdesk.repository.ConversationRepository;
-import com.example.claimsdesk.repository.UserRepository;
-import com.example.claimsdesk.security.AuthoritiesConstants;
-import com.example.claimsdesk.service.ConversationService;
+import com.example.claimsdesk.core.AuthoritiesConstants;
+import com.example.claimsdesk.core.data.ConversationRepository;
+import com.example.claimsdesk.core.data.UserRepository;
+import com.example.claimsdesk.core.domain.Claim;
+import com.example.claimsdesk.core.domain.Conversation;
+import com.example.claimsdesk.core.entities.ConversationService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -24,11 +24,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
@@ -67,12 +65,6 @@ class ConversationResourceIT {
 
     @Autowired
     private UserRepository userRepository;
-
-    @Mock
-    private ConversationRepository conversationRepositoryMock;
-
-    @Mock
-    private ConversationService conversationServiceMock;
 
     @Autowired
     private EntityManager em;
@@ -231,23 +223,6 @@ class ConversationResourceIT {
             .andExpect(jsonPath("$.[*].acpSessionId").value(hasItem(DEFAULT_ACP_SESSION_ID)))
             .andExpect(jsonPath("$.[*].workingDirectory").value(hasItem(DEFAULT_WORKING_DIRECTORY)))
             .andExpect(jsonPath("$.[*].createdAt").value(hasItem(DEFAULT_CREATED_AT.toString())));
-    }
-
-    @SuppressWarnings({ "unchecked" })
-    void getAllConversationsWithEagerRelationshipsIsEnabled() throws Exception {
-        when(conversationServiceMock.findAllWithEagerRelationships()).thenReturn(new ArrayList<>());
-
-        restConversationMockMvc.perform(get(ENTITY_API_URL + "?eagerload=true")).andExpect(status().isOk());
-
-        verify(conversationServiceMock, times(1)).findAllWithEagerRelationships();
-    }
-
-    @SuppressWarnings({ "unchecked" })
-    void getAllConversationsWithEagerRelationshipsIsNotEnabled() throws Exception {
-        when(conversationServiceMock.findAllWithEagerRelationships()).thenReturn(new ArrayList<>());
-
-        restConversationMockMvc.perform(get(ENTITY_API_URL + "?eagerload=false")).andExpect(status().isOk());
-        verify(conversationRepositoryMock, times(1)).findAll(any(Pageable.class));
     }
 
     @Test

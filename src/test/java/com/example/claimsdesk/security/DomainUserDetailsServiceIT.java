@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import com.example.claimsdesk.IntegrationTest;
-import com.example.claimsdesk.domain.User;
-import com.example.claimsdesk.repository.UserRepository;
-import com.example.claimsdesk.service.UserService;
+import com.example.claimsdesk.core.data.UserRepository;
+import com.example.claimsdesk.core.domain.User;
+import com.example.claimsdesk.core.users.UserService;
 import java.util.Locale;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.jupiter.api.AfterEach;

@@ -12,17 +12,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.claimsdesk.IntegrationTest;
-import com.example.claimsdesk.domain.Claim;
-import com.example.claimsdesk.domain.ClaimNote;
-import com.example.claimsdesk.domain.Conversation;
-import com.example.claimsdesk.domain.Coverage;
-import com.example.claimsdesk.domain.Policy;
-import com.example.claimsdesk.domain.PolicyHolder;
-import com.example.claimsdesk.domain.User;
-import com.example.claimsdesk.domain.enumeration.ClaimStatus;
-import com.example.claimsdesk.domain.enumeration.Peril;
-import com.example.claimsdesk.domain.enumeration.PolicyStatus;
-import com.example.claimsdesk.security.AuthoritiesConstants;
+import com.example.claimsdesk.core.AuthoritiesConstants;
+import com.example.claimsdesk.core.domain.Claim;
+import com.example.claimsdesk.core.domain.ClaimNote;
+import com.example.claimsdesk.core.domain.Conversation;
+import com.example.claimsdesk.core.domain.Coverage;
+import com.example.claimsdesk.core.domain.Policy;
+import com.example.claimsdesk.core.domain.PolicyHolder;
+import com.example.claimsdesk.core.domain.User;
+import com.example.claimsdesk.core.domain.enumeration.ClaimStatus;
+import com.example.claimsdesk.core.domain.enumeration.Peril;
+import com.example.claimsdesk.core.domain.enumeration.PolicyStatus;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.Duration;

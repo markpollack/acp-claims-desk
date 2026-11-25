@@ -1,6 +1,6 @@
 package com.example.claimsdesk.web.rest;
 
-import static com.example.claimsdesk.domain.ClaimAsserts.*;
+import static com.example.claimsdesk.core.domain.ClaimAsserts.*;
 import static com.example.claimsdesk.web.rest.TestUtil.createUpdateProxyForBean;
 import static com.example.claimsdesk.web.rest.TestUtil.sameNumber;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -10,14 +10,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.example.claimsdesk.IntegrationTest;
-import com.example.claimsdesk.domain.Claim;
-import com.example.claimsdesk.domain.Policy;
-import com.example.claimsdesk.domain.enumeration.ClaimStatus;
-import com.example.claimsdesk.domain.enumeration.Peril;
-import com.example.claimsdesk.repository.ClaimRepository;
-import com.example.claimsdesk.repository.UserRepository;
-import com.example.claimsdesk.security.AuthoritiesConstants;
-import com.example.claimsdesk.service.ClaimService;
+import com.example.claimsdesk.core.AuthoritiesConstants;
+import com.example.claimsdesk.core.claims.ClaimService;
+import com.example.claimsdesk.core.data.ClaimRepository;
+import com.example.claimsdesk.core.data.UserRepository;
+import com.example.claimsdesk.core.domain.Claim;
+import com.example.claimsdesk.core.domain.Policy;
+import com.example.claimsdesk.core.domain.enumeration.ClaimStatus;
+import com.example.claimsdesk.core.domain.enumeration.Peril;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -28,11 +28,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
@@ -87,12 +85,6 @@ class ClaimResourceIT {
 
     @Autowired
     private UserRepository userRepository;
-
-    @Mock
-    private ClaimRepository claimRepositoryMock;
-
-    @Mock
-    private ClaimService claimServiceMock;
 
     @Autowired
     private EntityManager em;
@@ -330,23 +322,6 @@ class ClaimResourceIT {
             .andExpect(jsonPath("$.[*].description").value(hasItem(DEFAULT_DESCRIPTION)))
             .andExpect(jsonPath("$.[*].amountClaimed").value(hasItem(sameNumber(DEFAULT_AMOUNT_CLAIMED))))
             .andExpect(jsonPath("$.[*].amountApproved").value(hasItem(sameNumber(DEFAULT_AMOUNT_APPROVED))));
-    }
-
-    @SuppressWarnings({ "unchecked" })
-    void getAllClaimsWithEagerRelationshipsIsEnabled() throws Exception {
-        when(claimServiceMock.findAllWithEagerRelationships()).thenReturn(new ArrayList<>());
-
-        restClaimMockMvc.perform(get(ENTITY_API_URL + "?eagerload=true")).andExpect(status().isOk());
-
-        verify(claimServiceMock, times(1)).findAllWithEagerRelationships();
-    }
-
-    @SuppressWarnings({ "unchecked" })
-    void getAllClaimsWithEagerRelationshipsIsNotEnabled() throws Exception {
-        when(claimServiceMock.findAllWithEagerRelationships()).thenReturn(new ArrayList<>());
-
-        restClaimMockMvc.perform(get(ENTITY_API_URL + "?eagerload=false")).andExpect(status().isOk());
-        verify(claimRepositoryMock, times(1)).findAll(any(Pageable.class));
     }
 
     @Test

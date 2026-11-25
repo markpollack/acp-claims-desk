@@ -1,6 +1,6 @@
 package com.example.claimsdesk.web.rest;
 
-import static com.example.claimsdesk.domain.PolicyAsserts.*;
+import static com.example.claimsdesk.core.domain.PolicyAsserts.*;
 import static com.example.claimsdesk.web.rest.TestUtil.createUpdateProxyForBean;
 import static com.example.claimsdesk.web.rest.TestUtil.sameNumber;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -10,12 +10,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.example.claimsdesk.IntegrationTest;
-import com.example.claimsdesk.domain.Policy;
-import com.example.claimsdesk.domain.PolicyHolder;
-import com.example.claimsdesk.domain.enumeration.PolicyStatus;
-import com.example.claimsdesk.repository.PolicyRepository;
-import com.example.claimsdesk.security.AuthoritiesConstants;
-import com.example.claimsdesk.service.PolicyService;
+import com.example.claimsdesk.core.AuthoritiesConstants;
+import com.example.claimsdesk.core.data.PolicyRepository;
+import com.example.claimsdesk.core.domain.Policy;
+import com.example.claimsdesk.core.domain.PolicyHolder;
+import com.example.claimsdesk.core.domain.enumeration.PolicyStatus;
+import com.example.claimsdesk.core.entities.PolicyService;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -26,11 +26,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
@@ -75,12 +73,6 @@ class PolicyResourceIT {
 
     @Autowired
     private PolicyRepository policyRepository;
-
-    @Mock
-    private PolicyRepository policyRepositoryMock;
-
-    @Mock
-    private PolicyService policyServiceMock;
 
     @Autowired
     private EntityManager em;
@@ -312,23 +304,6 @@ class PolicyResourceIT {
             .andExpect(jsonPath("$.[*].endDate").value(hasItem(DEFAULT_END_DATE.toString())))
             .andExpect(jsonPath("$.[*].deductible").value(hasItem(sameNumber(DEFAULT_DEDUCTIBLE))))
             .andExpect(jsonPath("$.[*].wordingFile").value(hasItem(DEFAULT_WORDING_FILE)));
-    }
-
-    @SuppressWarnings({ "unchecked" })
-    void getAllPoliciesWithEagerRelationshipsIsEnabled() throws Exception {
-        when(policyServiceMock.findAllWithEagerRelationships()).thenReturn(new ArrayList<>());
-
-        restPolicyMockMvc.perform(get(ENTITY_API_URL + "?eagerload=true")).andExpect(status().isOk());
-
-        verify(policyServiceMock, times(1)).findAllWithEagerRelationships();
-    }
-
-    @SuppressWarnings({ "unchecked" })
-    void getAllPoliciesWithEagerRelationshipsIsNotEnabled() throws Exception {
-        when(policyServiceMock.findAllWithEagerRelationships()).thenReturn(new ArrayList<>());
-
-        restPolicyMockMvc.perform(get(ENTITY_API_URL + "?eagerload=false")).andExpect(status().isOk());
-        verify(policyRepositoryMock, times(1)).findAll(any(Pageable.class));
     }
 
     @Test

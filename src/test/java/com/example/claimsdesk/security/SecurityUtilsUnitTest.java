@@ -3,6 +3,7 @@ package com.example.claimsdesk.security;
 import static com.example.claimsdesk.security.SecurityUtils.USER_ID_CLAIM;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.example.claimsdesk.core.AuthoritiesConstants;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;

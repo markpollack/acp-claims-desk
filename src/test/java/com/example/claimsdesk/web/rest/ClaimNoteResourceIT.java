@@ -1,6 +1,6 @@
 package com.example.claimsdesk.web.rest;
 
-import static com.example.claimsdesk.domain.ClaimNoteAsserts.*;
+import static com.example.claimsdesk.core.domain.ClaimNoteAsserts.*;
 import static com.example.claimsdesk.web.rest.TestUtil.createUpdateProxyForBean;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
@@ -9,12 +9,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.example.claimsdesk.IntegrationTest;
-import com.example.claimsdesk.domain.Claim;
-import com.example.claimsdesk.domain.ClaimNote;
-import com.example.claimsdesk.domain.enumeration.NoteKind;
-import com.example.claimsdesk.repository.ClaimNoteRepository;
-import com.example.claimsdesk.security.AuthoritiesConstants;
-import com.example.claimsdesk.service.ClaimNoteService;
+import com.example.claimsdesk.core.AuthoritiesConstants;
+import com.example.claimsdesk.core.data.ClaimNoteRepository;
+import com.example.claimsdesk.core.domain.Claim;
+import com.example.claimsdesk.core.domain.ClaimNote;
+import com.example.claimsdesk.core.domain.enumeration.NoteKind;
+import com.example.claimsdesk.core.entities.ClaimNoteService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -24,11 +24,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
@@ -67,12 +65,6 @@ class ClaimNoteResourceIT {
 
     @Autowired
     private ClaimNoteRepository claimNoteRepository;
-
-    @Mock
-    private ClaimNoteRepository claimNoteRepositoryMock;
-
-    @Mock
-    private ClaimNoteService claimNoteServiceMock;
 
     @Autowired
     private EntityManager em;
@@ -246,23 +238,6 @@ class ClaimNoteResourceIT {
             .andExpect(jsonPath("$.[*].kind").value(hasItem(DEFAULT_KIND.toString())))
             .andExpect(jsonPath("$.[*].body").value(hasItem(DEFAULT_BODY)))
             .andExpect(jsonPath("$.[*].createdAt").value(hasItem(DEFAULT_CREATED_AT.toString())));
-    }
-
-    @SuppressWarnings({ "unchecked" })
-    void getAllClaimNotesWithEagerRelationshipsIsEnabled() throws Exception {
-        when(claimNoteServiceMock.findAllWithEagerRelationships()).thenReturn(new ArrayList<>());
-
-        restClaimNoteMockMvc.perform(get(ENTITY_API_URL + "?eagerload=true")).andExpect(status().isOk());
-
-        verify(claimNoteServiceMock, times(1)).findAllWithEagerRelationships();
-    }
-
-    @SuppressWarnings({ "unchecked" })
-    void getAllClaimNotesWithEagerRelationshipsIsNotEnabled() throws Exception {
-        when(claimNoteServiceMock.findAllWithEagerRelationships()).thenReturn(new ArrayList<>());
-
-        restClaimNoteMockMvc.perform(get(ENTITY_API_URL + "?eagerload=false")).andExpect(status().isOk());
-        verify(claimNoteRepositoryMock, times(1)).findAll(any(Pageable.class));
     }
 
     @Test

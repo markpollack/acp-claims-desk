@@ -1,6 +1,6 @@
 package com.example.claimsdesk.web.rest;
 
-import static com.example.claimsdesk.domain.CoverageAsserts.*;
+import static com.example.claimsdesk.core.domain.CoverageAsserts.*;
 import static com.example.claimsdesk.web.rest.TestUtil.createUpdateProxyForBean;
 import static com.example.claimsdesk.web.rest.TestUtil.sameNumber;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -10,12 +10,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.example.claimsdesk.IntegrationTest;
-import com.example.claimsdesk.domain.Coverage;
-import com.example.claimsdesk.domain.Policy;
-import com.example.claimsdesk.domain.enumeration.Peril;
-import com.example.claimsdesk.repository.CoverageRepository;
-import com.example.claimsdesk.security.AuthoritiesConstants;
-import com.example.claimsdesk.service.CoverageService;
+import com.example.claimsdesk.core.AuthoritiesConstants;
+import com.example.claimsdesk.core.data.CoverageRepository;
+import com.example.claimsdesk.core.domain.Coverage;
+import com.example.claimsdesk.core.domain.Policy;
+import com.example.claimsdesk.core.domain.enumeration.Peril;
+import com.example.claimsdesk.core.entities.CoverageService;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -25,11 +25,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
@@ -62,12 +60,6 @@ class CoverageResourceIT {
 
     @Autowired
     private CoverageRepository coverageRepository;
-
-    @Mock
-    private CoverageRepository coverageRepositoryMock;
-
-    @Mock
-    private CoverageService coverageServiceMock;
 
     @Autowired
     private EntityManager em;
@@ -219,23 +211,6 @@ class CoverageResourceIT {
             .andExpect(jsonPath("$.[*].id").value(hasItem(coverage.getId().intValue())))
             .andExpect(jsonPath("$.[*].peril").value(hasItem(DEFAULT_PERIL.toString())))
             .andExpect(jsonPath("$.[*].coverageLimit").value(hasItem(sameNumber(DEFAULT_COVERAGE_LIMIT))));
-    }
-
-    @SuppressWarnings({ "unchecked" })
-    void getAllCoveragesWithEagerRelationshipsIsEnabled() throws Exception {
-        when(coverageServiceMock.findAllWithEagerRelationships()).thenReturn(new ArrayList<>());
-
-        restCoverageMockMvc.perform(get(ENTITY_API_URL + "?eagerload=true")).andExpect(status().isOk());
-
-        verify(coverageServiceMock, times(1)).findAllWithEagerRelationships();
-    }
-
-    @SuppressWarnings({ "unchecked" })
-    void getAllCoveragesWithEagerRelationshipsIsNotEnabled() throws Exception {
-        when(coverageServiceMock.findAllWithEagerRelationships()).thenReturn(new ArrayList<>());
-
-        restCoverageMockMvc.perform(get(ENTITY_API_URL + "?eagerload=false")).andExpect(status().isOk());
-        verify(coverageRepositoryMock, times(1)).findAll(any(Pageable.class));
     }
 
     @Test

@@ -10,8 +10,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.claimsdesk.IntegrationTest;
-import com.example.claimsdesk.domain.User;
-import com.example.claimsdesk.repository.UserRepository;
+import com.example.claimsdesk.core.data.UserRepository;
+import com.example.claimsdesk.core.domain.User;
 import com.example.claimsdesk.web.rest.vm.LoginVM;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

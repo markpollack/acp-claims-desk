@@ -1,6 +1,6 @@
 package com.example.claimsdesk.web.rest;
 
-import static com.example.claimsdesk.domain.EvidenceAsserts.*;
+import static com.example.claimsdesk.core.domain.EvidenceAsserts.*;
 import static com.example.claimsdesk.web.rest.TestUtil.createUpdateProxyForBean;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
@@ -9,12 +9,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.example.claimsdesk.IntegrationTest;
-import com.example.claimsdesk.domain.Claim;
-import com.example.claimsdesk.domain.Evidence;
-import com.example.claimsdesk.domain.enumeration.EvidenceKind;
-import com.example.claimsdesk.repository.EvidenceRepository;
-import com.example.claimsdesk.security.AuthoritiesConstants;
-import com.example.claimsdesk.service.EvidenceService;
+import com.example.claimsdesk.core.AuthoritiesConstants;
+import com.example.claimsdesk.core.data.EvidenceRepository;
+import com.example.claimsdesk.core.domain.Claim;
+import com.example.claimsdesk.core.domain.Evidence;
+import com.example.claimsdesk.core.domain.enumeration.EvidenceKind;
+import com.example.claimsdesk.core.entities.EvidenceService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -24,11 +24,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
@@ -67,12 +65,6 @@ class EvidenceResourceIT {
 
     @Autowired
     private EvidenceRepository evidenceRepository;
-
-    @Mock
-    private EvidenceRepository evidenceRepositoryMock;
-
-    @Mock
-    private EvidenceService evidenceServiceMock;
 
     @Autowired
     private EntityManager em;
@@ -250,23 +242,6 @@ class EvidenceResourceIT {
             .andExpect(jsonPath("$.[*].fileName").value(hasItem(DEFAULT_FILE_NAME)))
             .andExpect(jsonPath("$.[*].description").value(hasItem(DEFAULT_DESCRIPTION)))
             .andExpect(jsonPath("$.[*].uploadedAt").value(hasItem(DEFAULT_UPLOADED_AT.toString())));
-    }
-
-    @SuppressWarnings({ "unchecked" })
-    void getAllEvidencesWithEagerRelationshipsIsEnabled() throws Exception {
-        when(evidenceServiceMock.findAllWithEagerRelationships()).thenReturn(new ArrayList<>());
-
-        restEvidenceMockMvc.perform(get(ENTITY_API_URL + "?eagerload=true")).andExpect(status().isOk());
-
-        verify(evidenceServiceMock, times(1)).findAllWithEagerRelationships();
-    }
-
-    @SuppressWarnings({ "unchecked" })
-    void getAllEvidencesWithEagerRelationshipsIsNotEnabled() throws Exception {
-        when(evidenceServiceMock.findAllWithEagerRelationships()).thenReturn(new ArrayList<>());
-
-        restEvidenceMockMvc.perform(get(ENTITY_API_URL + "?eagerload=false")).andExpect(status().isOk());
-        verify(evidenceRepositoryMock, times(1)).findAll(any(Pageable.class));
     }
 
     @Test

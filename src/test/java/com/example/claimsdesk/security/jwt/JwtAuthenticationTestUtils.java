@@ -1,9 +1,10 @@
 package com.example.claimsdesk.security.jwt;
 
-import static com.example.claimsdesk.security.AuthoritiesConstants.ADMIN;
+import static com.example.claimsdesk.core.AuthoritiesConstants.ADMIN;
 import static com.example.claimsdesk.security.SecurityUtils.AUTHORITIES_CLAIM;
 import static com.example.claimsdesk.security.SecurityUtils.JWT_ALGORITHM;
 
+import com.example.claimsdesk.core.AuthoritiesConstants;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.nimbusds.jose.util.Base64;
 import io.micrometer.core.instrument.MeterRegistry;

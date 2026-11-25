@@ -1,6 +1,7 @@
 package com.example.claimsdesk.service;
 
-import com.example.claimsdesk.domain.User;
+import com.example.claimsdesk.core.domain.User;
+import com.example.claimsdesk.core.users.AccountMail;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import java.nio.charset.StandardCharsets;
@@ -23,7 +24,7 @@ import tech.jhipster.config.JHipsterProperties;
  * We use the {@link Async} annotation to send emails asynchronously.
  */
 @Service
-public class MailService {
+public class MailService implements AccountMail {
 
     private static final Logger LOG = LoggerFactory.getLogger(MailService.class);
 
@@ -101,18 +102,21 @@ public class MailService {
     }
 
     @Async
+    @Override
     public void sendActivationEmail(User user) {
         LOG.debug("Sending activation email to '{}'", user.getEmail());
         sendEmailFromTemplateSync(user, "mail/activationEmail", "email.activation.title");
     }
 
     @Async
+    @Override
     public void sendCreationEmail(User user) {
         LOG.debug("Sending creation email to '{}'", user.getEmail());
         sendEmailFromTemplateSync(user, "mail/creationEmail", "email.activation.title");
     }
 
     @Async
+    @Override
     public void sendPasswordResetMail(User user) {
         LOG.debug("Sending password reset email to '{}'", user.getEmail());
         sendEmailFromTemplateSync(user, "mail/passwordResetEmail", "email.reset.title");

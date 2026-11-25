@@ -6,12 +6,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.example.claimsdesk.IntegrationTest;
-import com.example.claimsdesk.domain.User;
-import com.example.claimsdesk.repository.UserRepository;
-import com.example.claimsdesk.security.AuthoritiesConstants;
-import com.example.claimsdesk.service.UserService;
-import com.example.claimsdesk.service.dto.AdminUserDTO;
-import com.example.claimsdesk.service.mapper.UserMapper;
+import com.example.claimsdesk.core.AuthoritiesConstants;
+import com.example.claimsdesk.core.data.UserRepository;
+import com.example.claimsdesk.core.domain.User;
+import com.example.claimsdesk.core.users.UserMapper;
+import com.example.claimsdesk.core.users.UserService;
+import com.example.claimsdesk.core.users.dto.AdminUserDTO;
 import jakarta.persistence.EntityManager;
 import java.util.*;
 import java.util.function.Consumer;
@@ -64,8 +64,7 @@ class UserResourceIT {
     @Autowired
     private UserService userService;
 
-    @Autowired
-    private UserMapper userMapper;
+    private final UserMapper userMapper = new UserMapper();
 
     @Autowired
     private EntityManager em;

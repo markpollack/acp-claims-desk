@@ -1,10 +1,10 @@
 package com.example.claimsdesk.security;
 
-import com.example.claimsdesk.domain.Authority;
-import com.example.claimsdesk.domain.User;
-import com.example.claimsdesk.repository.UserRepository;
-import java.util.*;
-import org.hibernate.validator.internal.constraintvalidators.bv.EmailValidator;
+import com.example.claimsdesk.core.domain.Authority;
+import com.example.claimsdesk.core.domain.User;
+import com.example.claimsdesk.core.users.LoginRefusedException;
+import com.example.claimsdesk.core.users.UserService;
+import java.util.Collection;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.core.GrantedAuthority;
@@ -12,47 +12,34 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.stereotype.Component;
 
 /**
- * Authenticate a user from the database.
+ * Spring Security's view of who may sign in: the core decides ({@link UserService#loginUser}); this turns its answer
+ * into Spring's {@link UserDetails}, and Spring checks the password with the same BCrypt encoder.
  */
-@Service("userDetailsService")
+@Component("userDetailsService")
 public class DomainUserDetailsService implements UserDetailsService {
 
     private static final Logger LOG = LoggerFactory.getLogger(DomainUserDetailsService.class);
 
-    private final UserRepository userRepository;
+    private final UserService userService;
 
-    public DomainUserDetailsService(UserRepository userRepository) {
-        this.userRepository = userRepository;
+    public DomainUserDetailsService(UserService userService) {
+        this.userService = userService;
     }
 
     @Override
-    @Transactional(readOnly = true)
     public UserDetails loadUserByUsername(final String login) {
         LOG.debug("Authenticating {}", login);
-
-        if (new EmailValidator().isValid(login, null)) {
-            return userRepository
-                .findOneWithAuthoritiesByEmailIgnoreCase(login)
-                .map(user -> createSpringSecurityUser(login, user))
-                .orElseThrow(() -> new UsernameNotFoundException("User with email " + login + " was not found in the database"));
+        try {
+            return UserWithId.fromUser(userService.loginUser(login));
+        } catch (LoginRefusedException e) {
+            if (e.notActivated()) {
+                throw new UserNotActivatedException(e.getMessage());
+            }
+            throw new UsernameNotFoundException(e.getMessage());
         }
-
-        String lowercaseLogin = login.toLowerCase(Locale.ENGLISH);
-        return userRepository
-            .findOneWithAuthoritiesByLogin(lowercaseLogin)
-            .map(user -> createSpringSecurityUser(lowercaseLogin, user))
-            .orElseThrow(() -> new UsernameNotFoundException("User " + lowercaseLogin + " was not found in the database"));
-    }
-
-    private org.springframework.security.core.userdetails.User createSpringSecurityUser(String lowercaseLogin, User user) {
-        if (!user.isActivated()) {
-            throw new UserNotActivatedException("User " + lowercaseLogin + " was not activated");
-        }
-        return UserWithId.fromUser(user);
     }
 
     public static class UserWithId extends org.springframework.security.core.userdetails.User {

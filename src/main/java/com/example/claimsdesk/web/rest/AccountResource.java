@@ -1,204 +1,94 @@
 package com.example.claimsdesk.web.rest;
 
-import com.example.claimsdesk.domain.User;
-import com.example.claimsdesk.repository.UserRepository;
+import com.example.claimsdesk.core.users.AccountException;
+import com.example.claimsdesk.core.users.AccountService;
+import com.example.claimsdesk.core.users.dto.AdminUserDTO;
+import com.example.claimsdesk.core.users.dto.KeyAndPasswordVM;
+import com.example.claimsdesk.core.users.dto.ManagedUserVM;
+import com.example.claimsdesk.core.users.dto.PasswordChangeDTO;
 import com.example.claimsdesk.security.SecurityUtils;
-import com.example.claimsdesk.service.MailService;
-import com.example.claimsdesk.service.UserService;
-import com.example.claimsdesk.service.dto.AdminUserDTO;
-import com.example.claimsdesk.service.dto.PasswordChangeDTO;
-import com.example.claimsdesk.web.rest.errors.*;
-import com.example.claimsdesk.web.rest.vm.KeyAndPasswordVM;
-import com.example.claimsdesk.web.rest.vm.ManagedUserVM;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Size;
-import java.util.*;
-import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
 
 /**
- * REST controller for managing the current user's account.
+ * The current user's account: register, activate, read and save it, change and reset the password. The core's
+ * {@link AccountService} decides; the person signed in is Spring Security's principal.
  */
 @RestController
 @RequestMapping("/api")
 @Validated
 public class AccountResource {
 
-    @ResponseStatus(value = HttpStatus.BAD_REQUEST, reason = "Account resource request invalid")
-    private static class AccountResourceException extends RuntimeException {
-
-        private AccountResourceException(String message) {
-            super(message);
-        }
-    }
-
     private static final Logger LOG = LoggerFactory.getLogger(AccountResource.class);
 
-    private final UserRepository userRepository;
+    private final AccountService accountService;
 
-    private final UserService userService;
-
-    private final MailService mailService;
-
-    private final PasswordEncoder passwordEncoder;
-
-    public AccountResource(
-        UserRepository userRepository,
-        UserService userService,
-        MailService mailService,
-        PasswordEncoder passwordEncoder
-    ) {
-        this.userRepository = userRepository;
-        this.userService = userService;
-        this.mailService = mailService;
-        this.passwordEncoder = passwordEncoder;
+    public AccountResource(AccountService accountService) {
+        this.accountService = accountService;
     }
 
-    /**
-     * {@code POST  /register} : register the user.
-     *
-     * @param managedUserVM the managed user View Model.
-     * @throws InvalidPasswordException {@code 400 (Bad Request)} if the password is incorrect.
-     * @throws EmailAlreadyUsedException {@code 400 (Bad Request)} if the email is already used.
-     * @throws LoginAlreadyUsedException {@code 400 (Bad Request)} if the login is already used.
-     */
+    /** {@code POST /register}: registers a new user; 201, or 400 if the password, login or e-mail is refused. */
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     public void registerAccount(@Valid @RequestBody ManagedUserVM managedUserVM) {
         LOG.debug("REST request to register account");
-        if (isPasswordLengthInvalid(managedUserVM.getPassword())) {
-            throw new InvalidPasswordException();
-        }
-        User user = userService.registerUser(managedUserVM, managedUserVM.getPassword());
-        mailService.sendActivationEmail(user);
+        accountService.register(managedUserVM);
     }
 
-    /**
-     * {@code GET  /activate} : activate the registered user.
-     *
-     * @param key the activation key.
-     * @throws RuntimeException {@code 500 (Internal Server Error)} if the user couldn't be activated.
-     */
+    /** {@code GET /activate?key=}: activates the registered user; 400 if no user has the key. */
     @GetMapping("/activate")
     public void activateAccount(@RequestParam(value = "key") String key) {
         LOG.debug("REST request to activate account");
-        Optional<User> user = userService.activateRegistration(key);
-        if (user.isEmpty()) {
-            throw new AccountResourceException("No user was found for this activation key");
-        }
+        accountService.activate(key);
     }
 
-    /**
-     * {@code GET  /account} : get the current user.
-     *
-     * @return the current user.
-     * @throws RuntimeException {@code 500 (Internal Server Error)} if the user couldn't be returned.
-     */
+    /** {@code GET /account}: the current user. */
     @GetMapping("/account")
     public AdminUserDTO getAccount() {
         LOG.debug("REST request to get account");
-        return userService
-            .getUserWithAuthorities()
-            .map(AdminUserDTO::new)
-            .orElseThrow(() -> new AccountResourceException("User could not be found"));
+        return accountService.account(currentLogin("User could not be found"));
     }
 
-    /**
-     * {@code POST  /account} : update the current user information.
-     *
-     * @param userDTO the current user information.
-     * @throws EmailAlreadyUsedException {@code 400 (Bad Request)} if the email is already used.
-     * @throws RuntimeException {@code 500 (Internal Server Error)} if the user login wasn't found.
-     */
+    /** {@code POST /account}: changes the current user's name, e-mail, language and image. */
     @PostMapping("/account")
     public void saveAccount(@Valid @RequestBody AdminUserDTO userDTO) {
         LOG.debug("REST request to save account");
-        String userLogin = SecurityUtils.getCurrentUserLogin().orElseThrow(() ->
-            new AccountResourceException("Current user login not found")
-        );
-        Optional<User> existingUser = userRepository.findOneByEmailIgnoreCase(userDTO.getEmail());
-        if (existingUser.isPresent() && !existingUser.orElseThrow().getLogin().equalsIgnoreCase(userLogin)) {
-            throw new EmailAlreadyUsedException();
-        }
-        Optional<User> user = userRepository.findOneByLogin(userLogin);
-        if (user.isEmpty()) {
-            throw new AccountResourceException("User could not be found");
-        }
-        userService.updateUser(
-            userDTO.getFirstName(),
-            userDTO.getLastName(),
-            userDTO.getEmail(),
-            userDTO.getLangKey(),
-            userDTO.getImageUrl()
-        );
+        accountService.save(currentLogin("Current user login not found"), userDTO);
     }
 
-    /**
-     * {@code POST  /account/change-password} : changes the current user's password.
-     *
-     * @param passwordChangeDto current and new password.
-     * @throws InvalidPasswordException {@code 400 (Bad Request)} if the new password is incorrect.
-     */
+    /** {@code POST /account/change-password}: changes the current user's password. */
     @PostMapping(path = "/account/change-password")
     public void changePassword(@RequestBody PasswordChangeDTO passwordChangeDto) {
         LOG.debug("REST request to change password");
-        if (isPasswordLengthInvalid(passwordChangeDto.getNewPassword())) {
-            throw new InvalidPasswordException();
-        }
-        userService.changePassword(passwordChangeDto.getCurrentPassword(), passwordChangeDto.getNewPassword());
+        accountService.changePassword(currentLogin("Current user login not found"), passwordChangeDto);
     }
 
-    /**
-     * {@code POST   /account/reset-password/init} : Send an email to reset the password of the user.
-     *
-     * @param mail the mail of the user.
-     */
+    /** {@code POST /account/reset-password/init}: e-mails a reset key, if an activated user has the e-mail. */
     @PostMapping(path = "/account/reset-password/init")
     public void requestPasswordReset(@RequestBody @Email @Size(min = 5, max = 254) String mail) {
         LOG.debug("REST request to request password reset");
-        Optional<User> user = userService.requestPasswordReset(mail);
-        if (user.isPresent()) {
-            mailService.sendPasswordResetMail(user.orElseThrow());
-        } else {
-            // Pretend the request has been successful to prevent checking which emails really exist
-            // but log that an invalid attempt has been made
-            LOG.warn("Password reset requested for non existing mail");
-        }
+        accountService.requestPasswordReset(mail);
     }
 
-    /**
-     * {@code POST   /account/reset-password/finish} : Finish to reset the password of the user.
-     *
-     * @param keyAndPassword the generated key and the new password.
-     * @throws InvalidPasswordException {@code 400 (Bad Request)} if the password is incorrect.
-     * @throws RuntimeException {@code 500 (Internal Server Error)} if the password could not be reset.
-     */
+    /** {@code POST /account/reset-password/finish}: sets the new password with the reset key. */
     @PostMapping(path = "/account/reset-password/finish")
     public void finishPasswordReset(@RequestBody KeyAndPasswordVM keyAndPassword) {
-        if (isPasswordLengthInvalid(keyAndPassword.getNewPassword())) {
-            throw new InvalidPasswordException();
-        }
-        Optional<User> user = userService.completePasswordReset(keyAndPassword.getNewPassword(), keyAndPassword.getKey());
-
-        if (user.isEmpty()) {
-            // Dummy hash to prevent reset-key enumeration via response-time timing attack:
-            // mirrors the bcrypt cost of a successful path so both branches take equal time.
-            passwordEncoder.encode(keyAndPassword.getNewPassword());
-            throw new AccountResourceException("No user was found for this reset key");
-        }
+        accountService.finishPasswordReset(keyAndPassword);
     }
 
-    private static boolean isPasswordLengthInvalid(String password) {
-        return (
-            StringUtils.isEmpty(password) ||
-            password.length() < ManagedUserVM.PASSWORD_MIN_LENGTH ||
-            password.length() > ManagedUserVM.PASSWORD_MAX_LENGTH
-        );
+    private static String currentLogin(String otherwise) {
+        return SecurityUtils.getCurrentUserLogin().orElseThrow(() -> new AccountException(otherwise));
     }
 }
