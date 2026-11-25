@@ -4,8 +4,10 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <!-- The claims desk's agent in a thin Quarkus app: the same ClaimsAgent, chat contract and claim files as the
-         Spring Boot app, with Quarkus's own security, configuration and REST. JVM mode only. -->
+    <!-- The claims desk on Quarkus: the same app as the Spring Boot one, on the shared core (claims-core) and agent
+         (claims-agent), with the same React client, HTTP API, database and sample data. Quarkus supplies the adapters
+         only: CDI wiring, Hibernate ORM's EntityManager, JTA transactions, SmallRye JWT, REST and server-sent events.
+         JVM mode only. -->
     <groupId>com.example</groupId>
     <artifactId>claimsdesk-quarkus</artifactId>
     <version>0.0.1-SNAPSHOT</version>
@@ -56,7 +58,41 @@
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
-            <artifactId>quarkus-elytron-security-properties-file</artifactId>
+            <artifactId>quarkus-hibernate-orm</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-narayana-jta</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-jdbc-postgresql</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-liquibase</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-hibernate-validator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-smallrye-jwt</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-smallrye-jwt-build</artifactId>
+        </dependency>
+        <!-- BCrypt (BcryptUtil): the same hashes as the Spring Boot app's -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-elytron-security-common</artifactId>
+        </dependency>
+        <!-- Hibernate's lazy-loading rule in the JSON (the HTTP contract, section 1), as the Spring Boot app writes it -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.datatype</groupId>
+            <artifactId>jackson-datatype-hibernate7</artifactId>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
@@ -70,29 +106,49 @@
             <version>3.27.7</version>
             <scope>test</scope>
         </dependency>
+        <!-- The shared portability test, claims-core's CoreIsFrameworkFreeTest -->
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
+            <version>1.5.0</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
         <plugins>
-            <!-- The agent, shared with the Spring Boot and Micronaut apps -->
+            <!-- The agent and the core, shared with the Spring Boot and Micronaut apps; and the Spring Boot app's
+                 Liquibase changelog and built React client (../target/classes/static, from ./npmw run webapp:build) -->
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>build-helper-maven-plugin</artifactId>
                 <version>3.6.1</version>
                 <executions>
                     <execution>
-                        <id>claims-agent</id>
+                        <id>shared</id>
                         <goals>
                             <goal>add-source</goal>
+                            <goal>add-resource</goal>
                         </goals>
                         <configuration>
                             <sources>
                                 <source>../claims-agent/src/main/java</source>
+                                <source>../claims-core/src/main/java</source>
                             </sources>
+                            <resources>
+                                <resource>
+                                    <directory>../src/main/resources/config/liquibase</directory>
+                                    <targetPath>config/liquibase</targetPath>
+                                </resource>
+                                <resource>
+                                    <directory>../target/classes/static</directory>
+                                    <targetPath>META-INF/resources</targetPath>
+                                </resource>
+                            </resources>
                         </configuration>
                     </execution>
                     <execution>
-                        <id>claims-agent-test</id>
+                        <id>shared-test</id>
                         <goals>
                             <goal>add-test-source</goal>
                             <goal>add-test-resource</goal>
@@ -100,6 +156,7 @@
                         <configuration>
                             <sources>
                                 <source>../claims-agent/src/test/java</source>
+                                <source>../claims-core/src/test/java</source>
                             </sources>
                             <resources>
                                 <resource>

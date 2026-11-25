@@ -8,6 +8,7 @@ import com.agentclientprotocol.sdk.spec.AcpAgentTransport;
 import com.example.claimsdesk.agent.ActorResolver;
 import com.example.claimsdesk.agent.ClaimsAgent;
 import com.example.claimsdesk.agent.ClaimsAgentProperties;
+import com.example.claimsdesk.core.ClaimsDeskCore;
 import io.quarkus.runtime.ShutdownEvent;
 import jakarta.enterprise.event.Observes;
 import jakarta.enterprise.inject.Disposes;
@@ -17,7 +18,8 @@ import jakarta.inject.Singleton;
 /**
  * ACP inside the application, on Quarkus. The SDK's extension serves the shared {@link ClaimsAgent} (it is
  * {@code @AcpAgent}) on the agent side of an in-process transport pair, with the {@link ActorResolver}. The
- * application's ACP client is on the other side, and streams the agent's updates to the chat ({@link Chat}).
+ * application's ACP client is on the other side: its session updates go to the core's {@code ChatEvents} and its
+ * permission requests to the core's {@code PermissionDesk}.
  */
 @Singleton
 class AgentWiring {
@@ -55,11 +57,11 @@ class AgentWiring {
     /** The application's ACP client. Made on first use, after the agent has started. */
     @Produces
     @Singleton
-    AcpSyncClient acpClient(InMemoryTransportPair pair, Chat chat, ClaimsAgentProperties properties) {
+    AcpSyncClient acpClient(InMemoryTransportPair pair, ClaimsDeskCore core, ClaimsAgentProperties properties) {
         AcpSyncClient client = AcpClient.sync(pair.clientTransport())
             .requestTimeout(properties.turnTimeout())
-            .sessionUpdateHandler(chat::update)
-            .requestPermissionHandler(chat::refuse)
+            .sessionUpdateHandler(core.chatEvents()::update)
+            .requestPermissionHandler(core.permissionDesk()::ask)
             .build();
         client.initialize();
         return client;
