@@ -52,7 +52,7 @@ const config = defineConfig({
       ['/api', '/services'].map(res => [
         res,
         {
-          target: 'http://localhost:8080',
+          target: 'http://localhost:8089',
         },
       ]),
     ),

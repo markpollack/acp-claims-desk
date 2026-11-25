@@ -36,35 +36,12 @@ micronaut:
     intercept-url-map:
       - pattern: /api/authenticate
         access: [isAnonymous()]
-      - pattern: /api/admin/**
-        access: [ROLE_ADMIN]
       - pattern: /api/me/events
-        http-method: GET
-        access: [ROLE_ADJUSTER, ROLE_SUPERVISOR]
-      - pattern: /api/claims/waiting
-        http-method: GET
-        access: [ROLE_ADJUSTER, ROLE_SUPERVISOR]
-      - pattern: /api/claims/*/conversation/**
-        access: [ROLE_ADJUSTER, ROLE_SUPERVISOR]
-      - pattern: /api/claims/*/conversation
-        access: [ROLE_ADJUSTER, ROLE_SUPERVISOR]
-      - pattern: /api/claims/*/approval
-        access: [ROLE_ADJUSTER, ROLE_SUPERVISOR]
-      - pattern: /api/claims/*/timeline
-        access: [ROLE_ADJUSTER, ROLE_SUPERVISOR]
-      - pattern: /api/claims/*/particulars
         access: [ROLE_ADJUSTER, ROLE_SUPERVISOR]
       - pattern: /api/claims/**
-        http-method: GET
         access: [ROLE_ADJUSTER, ROLE_SUPERVISOR]
-      - pattern: /api/claims/**
-        access: [ROLE_SUPERVISOR]
       - pattern: /api/**
         access: [isAuthenticated()]
-      - pattern: /management/info
-        access: [isAnonymous()]
-      - pattern: /management/**
-        access: [ROLE_ADMIN]
       - pattern: /**
         access: [isAnonymous()]
 
@@ -104,7 +81,6 @@ jpa:
       hibernate:
         hbm2ddl:
           auto: none
-        dialect: com.example.claimsdesk.micronaut.PostgresTextLobs
         physical_naming_strategy: org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy
         jdbc:
           time_zone: UTC

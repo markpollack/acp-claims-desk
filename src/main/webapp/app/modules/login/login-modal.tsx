@@ -1,7 +1,6 @@
 import React from 'react';
 import { Alert, Button, Col, Form, Modal, ModalBody, ModalFooter, ModalHeader, Row } from 'react-bootstrap';
 import { ValidatedField } from 'react-jhipster';
-import { Link } from 'react-router';
 
 import { type FieldError, type FieldValues, useForm } from 'react-hook-form';
 
@@ -72,15 +71,6 @@ const LoginModal = (props: ILoginModalProps) => {
               <ValidatedField name="rememberMe" type="checkbox" check label="Remember me" value={true} register={register} />
             </Col>
           </Row>
-          <div className="mt-1">&nbsp;</div>
-          <Alert variant="warning">
-            <Link to="/account/reset/request" data-cy="forgetYourPasswordSelector">
-              Did you forget your password?
-            </Link>
-          </Alert>
-          <Alert variant="warning">
-            <span>You don&apos;t have an account yet?</span> <Link to="/account/register">Register a new account</Link>
-          </Alert>
         </ModalBody>
         <ModalFooter>
           <Button variant="secondary" onClick={handleClose} tabIndex={1}>

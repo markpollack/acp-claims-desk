@@ -1,6 +1,5 @@
 import React, { useEffect } from 'react';
 import { Button } from 'react-bootstrap';
-import { Link } from 'react-router';
 
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 
@@ -27,11 +26,11 @@ export const Claim = () => {
   const { waiting, refresh } = useWaitingClaims(onTheDesk);
 
   useEffect(() => {
-    dispatch(getEntities({}));
+    dispatch(getEntities());
   }, []);
 
   const handleSyncList = () => {
-    dispatch(getEntities({}));
+    dispatch(getEntities());
     refresh();
   };
 
@@ -46,15 +45,9 @@ export const Claim = () => {
         <Button variant="outline-secondary" onClick={handleSyncList} disabled={loading}>
           <FontAwesomeIcon icon="sync" spin={loading} /> Refresh list
         </Button>
-        {supervisor && (
-          <Link to="/claim/new" className="btn btn-primary jh-create-entity" id="jh-create-entity" data-cy="entityCreateButton">
-            <FontAwesomeIcon icon="plus" />
-            &nbsp; New claim
-          </Link>
-        )}
       </div>
       {claimList?.length > 0 ? (
-        <ClaimsTable claims={claimList} waiting={waiting} viewerLogin={account?.login} team={supervisor} manage={supervisor} />
+        <ClaimsTable claims={claimList} waiting={waiting} viewerLogin={account?.login} team={supervisor} />
       ) : (
         !loading && <div className="alert alert-info">{supervisor ? 'Your team has no claims.' : 'No claims are assigned to you.'}</div>
       )}

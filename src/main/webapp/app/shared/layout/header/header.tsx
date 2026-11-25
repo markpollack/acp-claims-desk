@@ -8,13 +8,12 @@ import LoadingBar, { LoadingBarRef } from 'react-top-loading-bar';
 import { useAppSelector } from 'app/config/store';
 import { deskRole, firstName } from 'app/shared/util/claims-desk';
 import { useMeEvents } from 'app/shared/util/me-events';
-import { AccountMenu, AdminMenu, EntitiesMenu } from '../menus';
+import { AccountMenu } from '../menus';
 
 import { Bell, Brand, ClaimsLink, Home, Me } from './header-components';
 
 export interface IHeaderProps {
   isAuthenticated: boolean;
-  isAdmin: boolean;
 }
 
 const Header = (props: IHeaderProps) => {
@@ -50,8 +49,6 @@ const Header = (props: IHeaderProps) => {
           <Nav className="align-items-md-center">
             {onTheDesk && (role === 'Supervisor' || needsYou.length > 0) && <Bell items={needsYou} />}
             {props.isAuthenticated && account?.login && <Me name={firstName(account)} role={role} />}
-            {props.isAuthenticated && (props.isAdmin || role === 'Supervisor') && <EntitiesMenu />}
-            {props.isAuthenticated && props.isAdmin && <AdminMenu />}
             <AccountMenu isAuthenticated={props.isAuthenticated} />
           </Nav>
         </Navbar.Collapse>

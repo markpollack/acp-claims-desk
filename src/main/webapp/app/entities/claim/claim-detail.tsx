@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Col, Row } from 'react-bootstrap';
+import { Alert, Col, Row } from 'react-bootstrap';
 import { Link, useParams } from 'react-router';
 
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import axios from 'axios';
 
 import { useAppDispatch, useAppSelector } from 'app/config/store';
@@ -21,7 +20,7 @@ const ADJUSTER = 'ROLE_ADJUSTER';
 
 /**
  * The claim page: the claim on the left (amounts from the server, what happened, evidence, people and who is here),
- * its conversation on the right. Only supervisors see the generic Edit button.
+ * its conversation on the right.
  */
 export const ClaimDetail = () => {
   const dispatch = useAppDispatch();
@@ -114,11 +113,6 @@ export const ClaimDetail = () => {
           <span className="cd-pill wait" data-cy="claimWaiting">
             {mayAnswer(approvals[0], myRole) ? 'Waiting for you' : `Waiting for ${approvals[0].requiredRole ?? 'an'} approval`}
           </span>
-        )}
-        {supervisor && (
-          <Button as={Link as any} to={`/claim/${claim.id}/edit`} variant="outline-secondary" size="sm" className="ms-auto">
-            <FontAwesomeIcon icon="pencil-alt" /> Edit
-          </Button>
         )}
         <div className="cd-muted w-100" data-cy="claimFacts">
           {facts.join(' · ')}

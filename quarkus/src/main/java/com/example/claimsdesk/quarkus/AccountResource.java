@@ -1,13 +1,13 @@
 package com.example.claimsdesk.quarkus;
 
 import com.example.claimsdesk.core.ClaimsDeskCore;
-import com.example.claimsdesk.core.users.dto.AdminUserDTO;
+import com.example.claimsdesk.core.users.Account;
 import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 
-/** {@code GET /api/account}: the person signed in. The core's {@code AccountService} answers. */
+/** {@code GET /api/account}: the person signed in. The core's {@code UserService} answers. */
 @Path("/api/account")
 public class AccountResource {
 
@@ -21,7 +21,7 @@ public class AccountResource {
 
     @GET
     @Transactional
-    public AdminUserDTO account() {
-        return core.accountService().account(identity.getPrincipal().getName());
+    public Account account() {
+        return core.userService().account(identity.getPrincipal().getName());
     }
 }

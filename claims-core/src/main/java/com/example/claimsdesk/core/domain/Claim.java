@@ -52,7 +52,6 @@ public class Claim implements Serializable {
     @Column(name = "reported_date", nullable = false)
     private LocalDate reportedDate;
 
-    @Lob
     @Column(name = "description", nullable = false)
     private String description;
 

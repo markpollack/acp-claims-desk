@@ -1,30 +1,15 @@
 import { ReducersMapObject } from '@reduxjs/toolkit';
 
 import entitiesReducers from 'app/entities/reducers';
-import activate from 'app/modules/account/activate/activate.reducer';
-import password from 'app/modules/account/password/password.reducer';
-import passwordReset from 'app/modules/account/password-reset/password-reset.reducer';
-import register from 'app/modules/account/register/register.reducer';
-import settings from 'app/modules/account/settings/settings.reducer';
-import userManagement from 'app/modules/administration/user-management/user-management.reducer';
 import loadingBar from 'app/shared/reducers/loading-bar';
 
 import authentication from './authentication';
 import needsYou from './needs-you';
 
-/* jhipster-needle-add-reducer-import - JHipster will add reducer here */
-
 const rootReducer: ReducersMapObject = {
   authentication,
-  userManagement,
-  register,
-  activate,
-  passwordReset,
-  password,
-  settings,
   loadingBar,
   needsYou,
-  /* jhipster-needle-add-reducer-combine - JHipster will add reducer here */
   ...entitiesReducers,
 };
 

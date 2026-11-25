@@ -9,14 +9,11 @@ import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
-import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.UriInfo;
 import java.math.BigDecimal;
 import java.util.List;
 import org.jboss.resteasy.reactive.server.ServerExceptionMapper;
@@ -40,24 +37,19 @@ public class ClaimResource {
 
     @GET
     @Transactional
-    public List<Claim> all(@QueryParam("eagerload") @DefaultValue("true") boolean eagerload) {
-        return core.claimService().findAll(eagerload, Actors.of(identity));
+    public List<Claim> all() {
+        return core.claimService().claims(Actors.of(identity));
     }
 
     @GET
     @Path("/{id}")
     @Transactional
-    public Response one(@PathParam("id") Long id, UriInfo uri) {
-        return core
-            .claimService()
-            .findOne(id, Actors.of(identity))
-            .map(claim -> Response.ok(claim).build())
-            .orElseGet(() -> Problems.problem(404, "Not Found", "404 NOT_FOUND", Problems.TYPE, "error.http.404", uri, java.util.Map.of()));
+    public Claim one(@PathParam("id") Long id) {
+        return core.claimService().claim(id, Actors.of(identity));
     }
 
     @GET
     @Path("/waiting")
-    @Transactional
     public List<Waiting> waiting() {
         return core.waitingList().waiting(Actors.of(identity));
     }
@@ -81,7 +73,7 @@ public class ClaimResource {
     @Path("/{claimId}/approval")
     @Transactional
     public Claim approve(@PathParam("claimId") Long claimId, @Valid @NotNull Approval approval) {
-        return core.claimDecisionService().approve(claimId, approval.amount(), Actors.of(identity));
+        return core.claimDecisionService().approve(claimId, approval.amount(), Actors.of(identity)).claim();
     }
 
     /** The core refuses the amount or the claim's state: 400, its reason as text. */

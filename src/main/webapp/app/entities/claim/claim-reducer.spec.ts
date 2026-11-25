@@ -6,7 +6,7 @@ import axios from 'axios';
 import { IClaim, defaultValue } from 'app/shared/model/claim.model';
 import { EntityState } from 'app/shared/reducers/reducer.utils';
 
-import reducer, { createEntity, deleteEntity, getEntities, getEntity, partialUpdateEntity, reset, updateEntity } from './claim.reducer';
+import reducer, { getEntities, getEntity, reset } from './claim.reducer';
 
 describe('Entities reducer tests', () => {
   const initialState: EntityState<IClaim> = {
@@ -52,20 +52,6 @@ describe('Entities reducer tests', () => {
       });
     });
 
-    it('should set state to updating', () => {
-      testMultipleTypes(
-        [createEntity.pending.type, updateEntity.pending.type, partialUpdateEntity.pending.type, deleteEntity.pending.type],
-        {},
-        state => {
-          expect(state).toMatchObject({
-            errorMessage: null,
-            updateSuccess: false,
-            updating: true,
-          });
-        },
-      );
-    });
-
     it('should reset the state', () => {
       expect(reducer({ ...initialState, loading: true }, reset())).toEqual({
         ...initialState,
@@ -76,14 +62,7 @@ describe('Entities reducer tests', () => {
   describe('Failures', () => {
     it('should set a message in errorMessage', () => {
       testMultipleTypes(
-        [
-          getEntities.rejected.type,
-          getEntity.rejected.type,
-          createEntity.rejected.type,
-          updateEntity.rejected.type,
-          partialUpdateEntity.rejected.type,
-          deleteEntity.rejected.type,
-        ],
+        [getEntities.rejected.type, getEntity.rejected.type],
         'some message',
         state => {
           expect(state).toMatchObject({
@@ -127,33 +106,6 @@ describe('Entities reducer tests', () => {
         entity: payload.data,
       });
     });
-
-    it('should create/update entity', () => {
-      const payload = { data: 'fake payload' };
-      expect(
-        reducer(undefined, {
-          type: createEntity.fulfilled.type,
-          payload,
-        }),
-      ).toEqual({
-        ...initialState,
-        updating: false,
-        updateSuccess: true,
-        entity: payload.data,
-      });
-    });
-
-    it('should delete entity', () => {
-      const payload = 'fake payload';
-      const toTest = reducer(undefined, {
-        type: deleteEntity.fulfilled.type,
-        payload,
-      });
-      expect(toTest).toMatchObject({
-        updating: false,
-        updateSuccess: true,
-      });
-    });
   });
 
   describe('Actions', () => {
@@ -168,16 +120,10 @@ describe('Entities reducer tests', () => {
         reducer: (state = [], action) => [...state, action],
       });
       axios.get = vi.fn().mockResolvedValue(resolvedObject);
-      axios.post = vi.fn().mockResolvedValue(resolvedObject);
-      axios.put = vi.fn().mockResolvedValue(resolvedObject);
-      axios.patch = vi.fn().mockResolvedValue(resolvedObject);
-      axios.delete = vi.fn().mockResolvedValue(resolvedObject);
     });
 
     it('dispatches FETCH_CLAIM_LIST actions', async () => {
-      const arg = {};
-
-      const result = await getEntities(arg)(dispatch, getState, extra);
+      const result = await getEntities()(dispatch, getState, extra);
 
       expect(dispatch).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -200,62 +146,6 @@ describe('Entities reducer tests', () => {
         }),
       );
       expect(getEntity.fulfilled.match(result)).toBe(true);
-    });
-
-    it('dispatches CREATE_CLAIM actions', async () => {
-      const arg = { id: 9987 };
-
-      const result = await createEntity(arg)(dispatch, getState, extra);
-
-      expect(dispatch).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: createEntity.pending.type,
-          meta: expect.objectContaining({ requestStatus: 'pending' }),
-        }),
-      );
-      expect(createEntity.fulfilled.match(result)).toBe(true);
-    });
-
-    it('dispatches UPDATE_CLAIM actions', async () => {
-      const arg = { id: 9987 };
-
-      const result = await updateEntity(arg)(dispatch, getState, extra);
-
-      expect(dispatch).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: updateEntity.pending.type,
-          meta: expect.objectContaining({ requestStatus: 'pending' }),
-        }),
-      );
-      expect(updateEntity.fulfilled.match(result)).toBe(true);
-    });
-
-    it('dispatches PARTIAL_UPDATE_CLAIM actions', async () => {
-      const arg = { id: 123 };
-
-      const result = await partialUpdateEntity(arg)(dispatch, getState, extra);
-
-      expect(dispatch).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: partialUpdateEntity.pending.type,
-          meta: expect.objectContaining({ requestStatus: 'pending' }),
-        }),
-      );
-      expect(partialUpdateEntity.fulfilled.match(result)).toBe(true);
-    });
-
-    it('dispatches DELETE_CLAIM actions', async () => {
-      const arg = 42666;
-
-      const result = await deleteEntity(arg)(dispatch, getState, extra);
-
-      expect(dispatch).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: deleteEntity.pending.type,
-          meta: expect.objectContaining({ requestStatus: 'pending' }),
-        }),
-      );
-      expect(deleteEntity.fulfilled.match(result)).toBe(true);
     });
 
     it('dispatches RESET actions', async () => {

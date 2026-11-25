@@ -78,9 +78,10 @@ public class ClaimsAgent implements AutoCloseable {
     public NewSessionResponse newSession(NewSessionRequest request, Actor actor) {
         String claimNumber = ClaimsMeta.claimNumber(request.meta());
         String policyNumber = ClaimsMeta.policyNumber(request.meta());
+        String payableMaximum = ClaimsMeta.payableMaximum(request.meta());
         LOG.info("New conversation about {} for {}", claimNumber, actor.login());
         Path workingDirectory = WorkingDirectory.prepare(Path.of(request.cwd()), properties.domainDir(), claimNumber, policyNumber);
-        ClaudeCode claudeCode = ClaudeCode.start(properties, workingDirectory, instructions(claimNumber), request.meta());
+        ClaudeCode claudeCode = ClaudeCode.start(properties, workingDirectory, instructions(claimNumber, payableMaximum), request.meta());
         conversations.put(claudeCode.sessionId(), new Conversation(claudeCode, workingDirectory, claimNumber, new AtomicReference<>()));
         return new NewSessionResponse(claudeCode.sessionId());
     }
@@ -202,7 +203,7 @@ public class ClaimsAgent implements AutoCloseable {
             : name + " declined the approval; nothing is recorded.";
     }
 
-    private String instructions(String claimNumber) {
+    private String instructions(String claimNumber, String payableMaximum) {
         return """
         You assist insurance claims adjusters with claim %s. Each message starts with who sent it. The working \
         directory holds the policy wording (homeguard-policy-wording.md), the policy's schedule (%s: the \
@@ -214,7 +215,10 @@ public class ClaimsAgent implements AutoCloseable {
         When asked to draft the decision, write it with the Write tool to %s in the working directory, and to no \
         other file; writing asks the adjuster's permission. End the draft with one line of its own, "Payable: " and \
         the amount you recommend paying in whole dollars, digits only, no $ sign or commas (for example \
-        "Payable: 37500"). A draft is not an approval: you never approve or decline a claim. Once the draft is \
+        "Payable: 37500"). The claims service computes the most the policy pays on this claim: $%s, the amount \
+        claimed less the deductible, within the limit for its peril. Propose that amount unless the evidence gives a \
+        reason to pay less; if it does, say why in the draft. The service checks whatever amount the draft proposes. \
+        A draft is not an approval: you never approve or decline a claim. Once the draft is \
         written, the desk asks a person to approve that amount. A person records the \
         decision, and an adjuster may approve at most $%s after the deductible; above that the supervisor approves. \
         People may also talk among themselves in the conversation; what they said since your last turn is given to \
@@ -222,6 +226,7 @@ public class ClaimsAgent implements AutoCloseable {
             claimNumber,
             WorkingDirectory.SCHEDULE,
             WorkingDirectory.DRAFT,
+            "%,.0f".formatted(new BigDecimal(payableMaximum)),
             "%,.0f".formatted(properties.adjusterLimit())
         );
     }

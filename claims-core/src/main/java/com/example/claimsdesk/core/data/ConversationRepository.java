@@ -5,33 +5,26 @@ import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Optional;
 
-/** Data access for {@link Conversation}: each with its claim and its participants. */
-public class ConversationRepository extends JpaRepository<Conversation, Long> {
+/** Data access for {@link Conversation}, on the application's {@link EntityManager}. */
+public class ConversationRepository {
+
+    private final EntityManager em;
 
     public ConversationRepository(EntityManager em) {
-        super(em, Conversation.class);
+        this.em = em;
     }
 
-    /** All of them, each with its claim and participants loaded, in id order. */
-    public List<Conversation> findAllWithEagerRelationships() {
+    /** One, with its participants loaded. No row limit on a query that fetches a collection (Hibernate 6.6 would apply it to the rows). */
+    public Optional<Conversation> findOneWithParticipants(Long id) {
         return em
             .createQuery(
-                "select distinct conversation from Conversation conversation left join fetch conversation.claim left join fetch conversation.participants order by conversation.id",
+                "select conversation from Conversation conversation left join fetch conversation.participants where conversation.id = :id",
                 Conversation.class
             )
-            .getResultList();
-    }
-
-    /** One, with its claim and participants loaded. */
-    public Optional<Conversation> findOneWithEagerRelationships(Long id) {
-        return single(
-            em
-                .createQuery(
-                    "select conversation from Conversation conversation left join fetch conversation.claim left join fetch conversation.participants where conversation.id = :id",
-                    Conversation.class
-                )
-                .setParameter("id", id)
-        );
+            .setParameter("id", id)
+            .getResultList()
+            .stream()
+            .findFirst();
     }
 
     /** The claim's conversations, each with its participants loaded. */
@@ -43,5 +36,10 @@ public class ConversationRepository extends JpaRepository<Conversation, Long> {
             )
             .setParameter("claimId", claimId)
             .getResultList();
+    }
+
+    public Conversation add(Conversation conversation) {
+        em.persist(conversation);
+        return conversation;
     }
 }

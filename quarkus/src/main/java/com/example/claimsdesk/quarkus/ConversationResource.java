@@ -7,6 +7,9 @@ import com.example.claimsdesk.core.error.NotFoundException;
 import io.quarkus.narayana.jta.runtime.TransactionConfiguration;
 import io.quarkus.security.identity.SecurityIdentity;
 import io.vertx.core.http.HttpServerResponse;
+import jakarta.transaction.Status;
+import jakarta.transaction.Synchronization;
+import jakarta.transaction.TransactionSynchronizationRegistry;
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -43,11 +46,13 @@ public class ConversationResource {
     private final ClaimsDeskCore core;
     private final SecurityIdentity identity;
     private final SseStream streams;
+    private final TransactionSynchronizationRegistry transactions;
 
-    ConversationResource(ClaimsDeskCore core, SecurityIdentity identity, SseStream streams) {
+    ConversationResource(ClaimsDeskCore core, SecurityIdentity identity, SseStream streams, TransactionSynchronizationRegistry transactions) {
         this.core = core;
         this.identity = identity;
         this.streams = streams;
+        this.transactions = transactions;
     }
 
     /** Opening the claim's first conversation starts Claude Code, inside this transaction: it may take a while. */
@@ -75,11 +80,25 @@ public class ConversationResource {
         return Response.accepted().build();
     }
 
+    /** The answer is recorded in this transaction; everyone, the agent included, hears it once it has committed. */
     @POST
     @Path("/permissions/{requestId}")
     @Transactional
     public Response answer(@PathParam("claimId") Long claimId, @PathParam("requestId") String requestId, @Valid @NotNull Answer answer) {
-        core.chatService().answer(claimId, requestId, answer.allow(), Actors.of(identity));
+        Runnable tellEveryone = core.chatService().answer(claimId, requestId, answer.allow(), Actors.of(identity));
+        transactions.registerInterposedSynchronization(
+            new Synchronization() {
+                @Override
+                public void beforeCompletion() {}
+
+                @Override
+                public void afterCompletion(int status) {
+                    if (status == Status.STATUS_COMMITTED) {
+                        tellEveryone.run();
+                    }
+                }
+            }
+        );
         return Response.noContent().build();
     }
 

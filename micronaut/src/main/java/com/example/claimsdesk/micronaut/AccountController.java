@@ -1,7 +1,7 @@
 package com.example.claimsdesk.micronaut;
 
-import com.example.claimsdesk.core.users.AccountService;
-import com.example.claimsdesk.core.users.dto.AdminUserDTO;
+import com.example.claimsdesk.core.ClaimsDeskCore;
+import com.example.claimsdesk.core.users.Account;
 import io.micronaut.http.annotation.Controller;
 import io.micronaut.http.annotation.Get;
 import io.micronaut.scheduling.TaskExecutors;
@@ -9,20 +9,20 @@ import io.micronaut.scheduling.annotation.ExecuteOn;
 import io.micronaut.security.authentication.Authentication;
 import io.micronaut.transaction.annotation.Transactional;
 
-/** {@code GET /api/account}: the person signed in, from the core's {@link AccountService}. */
+/** {@code GET /api/account}: the person signed in. */
 @Controller("/api/account")
 @ExecuteOn(TaskExecutors.BLOCKING)
 class AccountController {
 
-    private final AccountService accountService;
+    private final ClaimsDeskCore core;
 
-    AccountController(AccountService accountService) {
-        this.accountService = accountService;
+    AccountController(ClaimsDeskCore core) {
+        this.core = core;
     }
 
     @Get
     @Transactional(readOnly = true)
-    AdminUserDTO account(Authentication authentication) {
-        return accountService.account(authentication.getName());
+    Account account(Authentication authentication) {
+        return core.userService().account(authentication.getName());
     }
 }

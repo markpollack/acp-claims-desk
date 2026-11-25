@@ -34,7 +34,6 @@ public class ClaimNote implements Serializable {
     @Column(name = "kind", nullable = false)
     private NoteKind kind;
 
-    @Lob
     @Column(name = "body", nullable = false)
     private String body;
 

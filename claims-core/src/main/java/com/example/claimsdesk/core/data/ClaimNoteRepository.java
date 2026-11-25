@@ -3,32 +3,14 @@ package com.example.claimsdesk.core.data;
 import com.example.claimsdesk.core.domain.ClaimNote;
 import jakarta.persistence.EntityManager;
 import java.util.List;
-import java.util.Optional;
 
-/** Data access for {@link ClaimNote}. */
-public class ClaimNoteRepository extends JpaRepository<ClaimNote, Long> {
+/** Data access for {@link ClaimNote}, on the application's {@link EntityManager}. */
+public class ClaimNoteRepository {
+
+    private final EntityManager em;
 
     public ClaimNoteRepository(EntityManager em) {
-        super(em, ClaimNote.class);
-    }
-
-    /** All of them, each with its claim loaded. */
-    public List<ClaimNote> findAllWithEagerRelationships() {
-        return em
-            .createQuery("select claimNote from ClaimNote claimNote left join fetch claimNote.claim order by claimNote.id", ClaimNote.class)
-            .getResultList();
-    }
-
-    /** One, with its claim loaded. */
-    public Optional<ClaimNote> findOneWithEagerRelationships(Long id) {
-        return single(
-            em
-                .createQuery(
-                    "select claimNote from ClaimNote claimNote left join fetch claimNote.claim where claimNote.id = :id",
-                    ClaimNote.class
-                )
-                .setParameter("id", id)
-        );
+        this.em = em;
     }
 
     /** The claim's timeline, oldest first. */
@@ -40,5 +22,11 @@ public class ClaimNoteRepository extends JpaRepository<ClaimNote, Long> {
             )
             .setParameter("claimId", claimId)
             .getResultList();
+    }
+
+    /** Adds a note to the timeline. */
+    public ClaimNote add(ClaimNote note) {
+        em.persist(note);
+        return note;
     }
 }

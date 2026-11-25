@@ -4,122 +4,90 @@ import static com.example.claimsdesk.security.SecurityUtils.AUTHORITIES_CLAIM;
 import static com.example.claimsdesk.security.SecurityUtils.JWT_ALGORITHM;
 import static com.example.claimsdesk.security.SecurityUtils.USER_ID_CLAIM;
 
-import com.example.claimsdesk.security.DomainUserDetailsService.UserWithId;
-import com.example.claimsdesk.web.rest.vm.LoginVM;
+import com.example.claimsdesk.core.ClaimsDeskCore;
+import com.example.claimsdesk.core.domain.Authority;
+import com.example.claimsdesk.core.domain.User;
+import com.example.claimsdesk.core.users.LoginRefusedException;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.security.Principal;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.stream.Collectors;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Controller to authenticate users.
+ * Sign-in: {@code POST /api/authenticate} answers the HTTP contract's JWT (HS512, {@code sub}, {@code auth},
+ * {@code userId}) for a login and password; {@code GET /api/authenticate} says whether the request's token is valid.
+ * Who may sign in, and the password, are the core's ({@code UserService.signIn}).
  */
 @RestController
-@RequestMapping("/api")
+@RequestMapping("/api/authenticate")
 public class AuthenticateController {
 
-    private static final Logger LOG = LoggerFactory.getLogger(AuthenticateController.class);
+    /** {@code rememberMe} may be left out (Jackson 3 refuses a missing primitive). */
+    public record Login(@NotNull @Size(min = 1, max = 254) String username, @NotNull @Size(min = 4, max = 100) String password, Boolean rememberMe) {}
 
+    public record Token(@JsonProperty("id_token") String idToken) {}
+
+    private final ClaimsDeskCore core;
     private final JwtEncoder jwtEncoder;
+    private final long validity;
+    private final long validityRememberMe;
 
-    @Value("${jhipster.security.authentication.jwt.token-validity-in-seconds:0}")
-    private long tokenValidityInSeconds;
-
-    @Value("${jhipster.security.authentication.jwt.token-validity-in-seconds-for-remember-me:0}")
-    private long tokenValidityInSecondsForRememberMe;
-
-    private final AuthenticationManagerBuilder authenticationManagerBuilder;
-
-    public AuthenticateController(JwtEncoder jwtEncoder, AuthenticationManagerBuilder authenticationManagerBuilder) {
+    public AuthenticateController(
+        ClaimsDeskCore core,
+        JwtEncoder jwtEncoder,
+        @Value("${claims-desk.jwt.token-validity-in-seconds}") long validity,
+        @Value("${claims-desk.jwt.token-validity-in-seconds-for-remember-me}") long validityRememberMe
+    ) {
+        this.core = core;
         this.jwtEncoder = jwtEncoder;
-        this.authenticationManagerBuilder = authenticationManagerBuilder;
+        this.validity = validity;
+        this.validityRememberMe = validityRememberMe;
     }
 
-    @PostMapping("/authenticate")
-    public ResponseEntity<JWTToken> authorize(@Valid @RequestBody LoginVM loginVM) {
-        var authenticationToken = new UsernamePasswordAuthenticationToken(loginVM.getUsername(), loginVM.getPassword());
-
-        var authentication = authenticationManagerBuilder.getObject().authenticate(authenticationToken);
-        SecurityContextHolder.getContext().setAuthentication(authentication);
-        String jwt = this.createToken(authentication, loginVM.isRememberMe());
-        var httpHeaders = new HttpHeaders();
-        httpHeaders.setBearerAuth(jwt);
-        return new ResponseEntity<>(new JWTToken(jwt), httpHeaders, HttpStatus.OK);
-    }
-
-    /**
-     * {@code GET /authenticate} : check if the user is authenticated.
-     *
-     * @return the {@link ResponseEntity} with status {@code 204 (No Content)},
-     * or with status {@code 401 (Unauthorized)} if not authenticated.
-     */
-    @GetMapping("/authenticate")
-    public ResponseEntity<Void> isAuthenticated(Principal principal) {
-        LOG.debug("REST request to check if the current user is authenticated");
-        return ResponseEntity.status(principal == null ? HttpStatus.UNAUTHORIZED : HttpStatus.NO_CONTENT).build();
-    }
-
-    public String createToken(Authentication authentication, boolean rememberMe) {
-        String authorities = authentication.getAuthorities().stream().map(GrantedAuthority::getAuthority).collect(Collectors.joining(" "));
-
-        var now = Instant.now();
-        Instant validity;
-        if (rememberMe) {
-            validity = now.plus(this.tokenValidityInSecondsForRememberMe, ChronoUnit.SECONDS);
-        } else {
-            validity = now.plus(this.tokenValidityInSeconds, ChronoUnit.SECONDS);
+    @PostMapping
+    @Transactional(readOnly = true)
+    public ResponseEntity<Token> authorize(@Valid @RequestBody Login login) {
+        User user;
+        try {
+            user = core.userService().signIn(login.username(), login.password());
+        } catch (LoginRefusedException e) {
+            throw new BadCredentialsException("Bad credentials");
         }
-
-        // @formatter:off
-        JwtClaimsSet.Builder builder = JwtClaimsSet.builder()
+        Instant now = Instant.now();
+        JwtClaimsSet claims = JwtClaimsSet.builder()
             .issuedAt(now)
-            .expiresAt(validity)
-            .subject(authentication.getName())
-            .claim(AUTHORITIES_CLAIM, authorities);
-        if (authentication.getPrincipal() instanceof UserWithId user) {
-            builder.claim(USER_ID_CLAIM, user.getId());
-        }
-
-        JwsHeader jwsHeader = JwsHeader.with(JWT_ALGORITHM).build();
-        return this.jwtEncoder.encode(JwtEncoderParameters.from(jwsHeader, builder.build())).getTokenValue();
+            .expiresAt(now.plusSeconds(Boolean.TRUE.equals(login.rememberMe()) ? validityRememberMe : validity))
+            .subject(user.getLogin())
+            .claim(AUTHORITIES_CLAIM, user.getAuthorities().stream().map(Authority::getName).sorted().collect(Collectors.joining(" ")))
+            .claim(USER_ID_CLAIM, user.getId())
+            .build();
+        String jwt = jwtEncoder.encode(JwtEncoderParameters.from(JwsHeader.with(JWT_ALGORITHM).build(), claims)).getTokenValue();
+        var headers = new HttpHeaders();
+        headers.setBearerAuth(jwt);
+        return new ResponseEntity<>(new Token(jwt), headers, HttpStatus.OK);
     }
 
-    /**
-     * Object to return as body in JWT Authentication.
-     */
-    static class JWTToken {
-
-        private String idToken;
-
-        JWTToken(String idToken) {
-            this.idToken = idToken;
-        }
-
-        @JsonProperty("id_token")
-        String getIdToken() {
-            return idToken;
-        }
-
-        void setIdToken(String idToken) {
-            this.idToken = idToken;
-        }
+    /** 204 if the request carries a valid token, else 401. */
+    @GetMapping
+    public ResponseEntity<Void> isAuthenticated(Principal principal) {
+        return ResponseEntity.status(principal == null ? HttpStatus.UNAUTHORIZED : HttpStatus.NO_CONTENT).build();
     }
 }

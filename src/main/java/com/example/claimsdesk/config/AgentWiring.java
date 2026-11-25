@@ -8,8 +8,7 @@ import com.agentclientprotocol.sdk.spec.AcpAgentTransport;
 import com.example.claimsdesk.agent.ActorResolver;
 import com.example.claimsdesk.agent.ClaimsAgent;
 import com.example.claimsdesk.agent.ClaimsAgentProperties;
-import com.example.claimsdesk.core.conversation.ChatEvents;
-import com.example.claimsdesk.core.conversation.PermissionDesk;
+import com.example.claimsdesk.core.ClaimsDeskCore;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -18,8 +17,8 @@ import org.springframework.context.annotation.Lazy;
 /**
  * ACP inside the application, on Spring Boot. The SDK's starter serves the shared {@link ClaimsAgent} (it is
  * {@code @AcpAgent}) on the agent side of an in-process transport pair, with the {@link ActorResolver}. The
- * application's ACP client is on the other side, and streams the agent's updates to the chat ({@link ChatEvents},
- * {@link PermissionDesk}).
+ * application's ACP client is on the other side: its session updates go to the core's {@code ChatEvents} and its
+ * permission requests to the core's {@code PermissionDesk}; neither touches the database.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(AgentConfig.class)
@@ -55,11 +54,11 @@ class AgentWiring {
     /** The application's ACP client. Made on first use, after the agent has started. */
     @Bean
     @Lazy
-    AcpSyncClient acpClient(InMemoryTransportPair pair, ChatEvents events, PermissionDesk permissions, ClaimsAgentProperties properties) {
+    AcpSyncClient acpClient(InMemoryTransportPair pair, ClaimsDeskCore core, ClaimsAgentProperties properties) {
         AcpSyncClient client = AcpClient.sync(pair.clientTransport())
             .requestTimeout(properties.turnTimeout())
-            .sessionUpdateHandler(events::update)
-            .requestPermissionHandler(permissions::ask)
+            .sessionUpdateHandler(core.chatEvents()::update)
+            .requestPermissionHandler(core.permissionDesk()::ask)
             .build();
         client.initialize();
         return client;

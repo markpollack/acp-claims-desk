@@ -1,6 +1,6 @@
 package com.example.claimsdesk.micronaut;
 
-import com.example.claimsdesk.core.conversation.ChatService;
+import com.example.claimsdesk.core.ClaimsDeskCore;
 import com.example.claimsdesk.core.conversation.PermissionDesk.StaleAnswerException;
 import com.example.claimsdesk.core.error.ForbiddenException;
 import com.example.claimsdesk.core.error.NotFoundException;
@@ -19,18 +19,21 @@ import io.micronaut.http.sse.Event;
 import io.micronaut.scheduling.TaskExecutors;
 import io.micronaut.scheduling.annotation.ExecuteOn;
 import io.micronaut.security.authentication.Authentication;
+import io.micronaut.transaction.TransactionOperations;
 import io.micronaut.transaction.annotation.Transactional;
+import io.micronaut.transaction.support.TransactionSynchronization;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.Map;
+import org.hibernate.Session;
 import org.reactivestreams.Publisher;
 
 /**
  * Chat with the agent about a claim: open (or join) the claim's conversation, read its server-sent event stream, post
  * messages, answer the agent's permission requests, close it. The person acting is always the authenticated
- * principal. The core's {@link ChatService} decides everything; this translates HTTP, its refusals included: a claim
+ * principal. The core's {@code ChatService} decides everything; this translates HTTP, its refusals included: a claim
  * the person may not see is a 403 with a text body, a missing claim or conversation a bodiless 404.
  */
 @Controller("/api/claims/{claimId}/conversation")
@@ -44,45 +47,59 @@ class ConversationController {
     @Introspected
     record Answer(@NotNull Boolean allow) {}
 
-    private final ChatService chatService;
+    private final ClaimsDeskCore core;
+    private final TransactionOperations<Session> transactions;
     private final ObjectMapper json;
 
-    ConversationController(ChatService chatService, ObjectMapper json) {
-        this.chatService = chatService;
+    ConversationController(ClaimsDeskCore core, TransactionOperations<Session> transactions, ObjectMapper json) {
+        this.core = core;
+        this.transactions = transactions;
         this.json = json;
     }
 
     @Post
     @Transactional
     Map<String, Object> open(Long claimId, Authentication authentication) {
-        return Map.of("conversationId", chatService.open(claimId, Actors.of(authentication)).conversationId());
+        return Map.of("conversationId", core.chatService().open(claimId, Actors.of(authentication)).conversationId());
     }
 
     @Get(value = "/events", produces = MediaType.TEXT_EVENT_STREAM)
     @Transactional(readOnly = true)
     HttpResponse<Publisher<Event<String>>> events(Long claimId, Authentication authentication) {
         var actor = Actors.of(authentication);
-        return HttpResponse.ok(SseStream.open(json, stream -> chatService.stream(claimId, actor, stream)));
+        return HttpResponse.ok(SseStream.open(json, stream -> core.chatService().stream(claimId, actor, stream)));
     }
 
     @Post("/messages")
     @Transactional(readOnly = true)
     HttpResponse<Void> send(Long claimId, @Valid @Body NewMessage message, Authentication authentication) {
-        chatService.send(claimId, Actors.of(authentication), message.text());
+        core.chatService().send(claimId, Actors.of(authentication), message.text());
         return HttpResponse.accepted();
     }
 
+    /** The answer is recorded in this transaction; everyone, the agent included, hears it once it has committed. */
     @Post("/permissions/{requestId}")
     @Transactional
     HttpResponse<Void> answer(Long claimId, String requestId, @Valid @Body Answer answer, Authentication authentication) {
-        chatService.answer(claimId, requestId, answer.allow(), Actors.of(authentication));
+        Runnable tellEveryone = core.chatService().answer(claimId, requestId, answer.allow(), Actors.of(authentication));
+        transactions
+            .findTransactionStatus()
+            .orElseThrow()
+            .registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        tellEveryone.run();
+                    }
+                }
+            );
         return HttpResponse.noContent();
     }
 
     @Delete
     @Transactional(readOnly = true)
     HttpResponse<Void> close(Long claimId, Authentication authentication) {
-        chatService.close(claimId, Actors.of(authentication));
+        core.chatService().close(claimId, Actors.of(authentication));
         return HttpResponse.noContent();
     }
 

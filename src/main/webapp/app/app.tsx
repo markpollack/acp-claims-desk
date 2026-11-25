@@ -10,9 +10,7 @@ import { ToastContainer } from 'react-toastify';
 
 import { useAppDispatch, useAppSelector } from 'app/config/store';
 import AppRoutes from 'app/routes';
-import { hasAnyAuthority } from 'app/shared/auth/private-route';
 import ErrorBoundary from 'app/shared/error/error-boundary';
-import { Authority } from 'app/shared/jhipster/constants';
 import Header from 'app/shared/layout/header/header';
 import { getSession } from 'app/shared/reducers/authentication';
 
@@ -35,7 +33,6 @@ export const App = () => {
   }, []);
 
   const isAuthenticated = useAppSelector(state => state.authentication.isAuthenticated);
-  const isAdmin = useAppSelector(state => hasAnyAuthority(state.authentication.account.authorities, [Authority.ADMIN]));
 
   const paddingTop = '60px';
   return (
@@ -43,7 +40,7 @@ export const App = () => {
       <div className="app-container" style={{ paddingTop }}>
         <ToastContainer position="top-left" className="toastify-container" toastClassName="toastify-toast" />
         <ErrorBoundary>
-          <Header isAuthenticated={isAuthenticated} isAdmin={isAdmin} />
+          <Header isAuthenticated={isAuthenticated} />
         </ErrorBoundary>
         <div className="container-fluid view-container" id="app-view-container">
           <PageFrame>

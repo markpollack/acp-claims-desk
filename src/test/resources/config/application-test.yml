@@ -1,0 +1,22 @@
+# The tests: PostgreSQL in a container (PostgresTestcontainer), no sample data (each test makes its own), and a fake
+# agent CLI that speaks ACP over stdio in place of Claude Code.
+spring:
+  liquibase:
+    contexts: test
+  # Compact JSON, so the tests can look for "status":"pending" on the event streams
+  jackson:
+    serialization:
+      indent-output: false
+
+claims-desk:
+  agent:
+    command:
+      - ${java.home}/bin/java
+      - -Dlogback.configurationFile=fake-agent-logback.xml
+      - -Dclaimsdesk.fake-agent-cli=true
+      - -cp
+      - ${java.class.path}
+      - com.example.claimsdesk.agent.FakeAgentCli
+    work-root: target/test-conversations
+    turn-timeout: 1m
+    permission-timeout: 30s

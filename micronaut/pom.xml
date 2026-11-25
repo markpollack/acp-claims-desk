@@ -21,6 +21,7 @@
         <acp-java-sdk.version>0.82.0-SNAPSHOT</acp-java-sdk.version>
         <archunit-junit5.version>1.5.0</archunit-junit5.version>
         <jbcrypt.version>0.4</jbcrypt.version>
+        <testcontainers.version>2.0.5</testcontainers.version>
     </properties>
 
     <repositories>
@@ -123,6 +124,25 @@
         <dependency>
             <groupId>org.assertj</groupId>
             <artifactId>assertj-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- The app test: Micronaut's test support, and PostgreSQL in a container (plain Testcontainers 2, which talks
+             to current Docker; the platform's Test Resources bundle an older one that does not) -->
+        <dependency>
+            <groupId>io.micronaut.test</groupId>
+            <artifactId>micronaut-test-junit5</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers</artifactId>
+            <version>${testcontainers.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
+            <version>${testcontainers.version}</version>
             <scope>test</scope>
         </dependency>
         <!-- The shared portability test, CoreIsFrameworkFreeTest -->

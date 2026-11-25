@@ -9,21 +9,15 @@ import com.agentclientprotocol.sdk.spec.AcpSchema.TextContent;
 import com.example.claimsdesk.agent.Actor;
 import com.example.claimsdesk.agent.ClaimsAgentProperties;
 import com.example.claimsdesk.agent.ClaimsMeta;
-import com.example.claimsdesk.agent.WorkingDirectory;
-import com.example.claimsdesk.core.Transactions;
 import com.example.claimsdesk.core.claims.ClaimAccess;
-import com.example.claimsdesk.core.data.ClaimNoteRepository;
+import com.example.claimsdesk.core.claims.ClaimDecisionService;
 import com.example.claimsdesk.core.data.ClaimRepository;
 import com.example.claimsdesk.core.data.ConversationRepository;
 import com.example.claimsdesk.core.data.UserRepository;
 import com.example.claimsdesk.core.domain.Claim;
-import com.example.claimsdesk.core.domain.ClaimNote;
 import com.example.claimsdesk.core.domain.Conversation;
-import com.example.claimsdesk.core.domain.enumeration.NoteKind;
 import com.example.claimsdesk.core.error.NotFoundException;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
+import java.math.RoundingMode;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -36,8 +30,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Chat with the agent about a claim: one conversation per claim, shared by everyone who may see the claim (its
@@ -47,13 +39,13 @@ import org.slf4j.LoggerFactory;
  * person or several are in the conversation. Messages for the agent queue, one turn at a time, and each prompt carries
  * its own sender in {@code _meta}, taken from the server's authenticated principal. Any other message is for the
  * people only and starts no turn: everyone sees it, and the agent is given it, as context, at the start of its next
- * turn. When a person has allowed the decision draft, the
- * draft joins the claim's timeline before the agent asks for its approval, or at the end of the turn: a note, not an
- * approval.
+ * turn. When a person allows the agent to write the decision draft, the draft joins the claim's timeline: a note, not
+ * an approval ({@link PermissionDesk#answer}).
+ *
+ * <p>The database is read and written only in the calls an application's endpoint makes, inside its transaction; the
+ * agent's turns, on their own thread, touch none.
  */
 public class ChatService {
-
-    private static final Logger LOG = LoggerFactory.getLogger(ChatService.class);
 
     /** The {@code @agent} mention, as a word, in any case. */
     private static final Pattern MENTION = Pattern.compile("(?i)(?<![\\w@])@agent\\b");
@@ -77,11 +69,10 @@ public class ChatService {
     private final ChatEvents events;
     private final PermissionDesk permissions;
     private final ClaimAccess claimAccess;
+    private final ClaimDecisionService decisions;
     private final ClaimRepository claimRepository;
     private final ConversationRepository conversationRepository;
-    private final ClaimNoteRepository claimNoteRepository;
     private final UserRepository userRepository;
-    private final Transactions tx;
     private final ClaimsAgentProperties properties;
     private final Map<Long, CompletableFuture<OpenConversation>> open = new ConcurrentHashMap<>();
 
@@ -90,22 +81,20 @@ public class ChatService {
         ChatEvents events,
         PermissionDesk permissions,
         ClaimAccess claimAccess,
+        ClaimDecisionService decisions,
         ClaimRepository claimRepository,
         ConversationRepository conversationRepository,
-        ClaimNoteRepository claimNoteRepository,
         UserRepository userRepository,
-        Transactions tx,
         ClaimsAgentProperties properties
     ) {
         this.agent = agent;
         this.events = events;
         this.permissions = permissions;
         this.claimAccess = claimAccess;
+        this.decisions = decisions;
         this.claimRepository = claimRepository;
         this.conversationRepository = conversationRepository;
-        this.claimNoteRepository = claimNoteRepository;
         this.userRepository = userRepository;
-        this.tx = tx;
         this.properties = properties;
     }
 
@@ -169,14 +158,18 @@ public class ChatService {
             } catch (RuntimeException e) {
                 events.failed(sessionId, e.getMessage());
             }
-            recordAllowedDraft(conversation);
         });
     }
 
-    /** One person's answer to a pending permission request in the claim's conversation. */
-    public void answer(Long claimId, String requestId, boolean allow, Actor actor) {
+    /**
+     * One person's answer to a pending permission request in the claim's conversation ({@link PermissionDesk#answer}).
+     *
+     * @return what to tell the conversation, the people and the agent: the application runs it once its transaction
+     *     has committed, so nobody hears of a decision before it is stored
+     */
+    public Runnable answer(Long claimId, String requestId, boolean allow, Actor actor) {
         claimAccess.claim(claimId, actor);
-        permissions.answer(claimId, requestId, allow, actor);
+        return permissions.answer(claimId, requestId, allow, actor);
     }
 
     /** Ends the claim's conversation for everyone, and stops its agent CLI. */
@@ -216,21 +209,20 @@ public class ChatService {
             .resolve(claim.getClaimNumber() + "-" + UUID.randomUUID())
             .toAbsolutePath()
             .normalize();
+        String payableMaximum = decisions.payableMaximum(claim).setScale(0, RoundingMode.DOWN).toPlainString();
         var request = new NewSessionRequest(
             workingDirectory.toString(),
             List.of(),
             null,
-            ClaimsMeta.forSession(claim.getClaimNumber(), claim.getPolicy().getPolicyNumber(), actor)
+            ClaimsMeta.forSession(claim.getClaimNumber(), claim.getPolicy().getPolicyNumber(), payableMaximum, actor)
         );
         String sessionId = agent.get().newSession(request).sessionId();
-        Conversation conversation = tx.write(() ->
-            conversationRepository.save(
-                new Conversation()
-                    .claim(claimRepository.getReferenceById(claim.getId()))
-                    .workingDirectory(workingDirectory.toString())
-                    .createdAt(Instant.now())
-                    .acpSessionId(sessionId)
-            )
+        Conversation conversation = conversationRepository.add(
+            new Conversation()
+                .claim(claimRepository.getReference(claim.getId()))
+                .workingDirectory(workingDirectory.toString())
+                .createdAt(Instant.now())
+                .acpSessionId(sessionId)
         );
         OpenConversation started = new OpenConversation(
             conversation.getId(),
@@ -240,53 +232,15 @@ public class ChatService {
             Executors.newSingleThreadExecutor(),
             new ArrayList<>()
         );
-        permissions.opened(sessionId, claim.getId(), claim.getClaimNumber(), workingDirectory, () -> recordAllowedDraft(started));
+        String adjuster = claim.getAssignedAdjuster() == null ? null : claim.getAssignedAdjuster().getLogin();
+        permissions.opened(sessionId, claim.getId(), claim.getClaimNumber(), adjuster, workingDirectory);
         return started;
     }
 
     private void addParticipant(Long conversationId, Actor actor) {
-        tx.run(() ->
-            conversationRepository
-                .findOneWithEagerRelationships(conversationId)
-                .ifPresent(conversation ->
-                    userRepository
-                        .findOneByLogin(actor.login())
-                        .ifPresent(user -> conversationRepository.save(conversation.addParticipant(user)))
-                )
-        );
-    }
-
-    /**
-     * Adds the draft a person allowed to the claim's timeline, if the file holds what they allowed. Called before the
-     * agent's approval request is shown and at the end of each turn; the draft is recorded once.
-     */
-    private void recordAllowedDraft(OpenConversation conversation) {
-        permissions.takeAllowedDraft(conversation.sessionId()).ifPresent(draft -> {
-            Path file = conversation.workingDirectory().resolve(WorkingDirectory.DRAFT);
-            if (!draft.content().equals(read(file))) {
-                LOG.warn("The draft in {} is not the one {} allowed; not recorded", file, draft.allowedBy());
-                return;
-            }
-            ClaimNote note = tx.write(() ->
-                claimNoteRepository.save(
-                    new ClaimNote()
-                        .claim(claimRepository.getReferenceById(conversation.claimId()))
-                        .kind(NoteKind.AGENT_SUMMARY)
-                        .author("agent, write allowed by " + draft.allowedBy())
-                        .body(draft.content())
-                        .createdAt(Instant.now())
-                )
-            );
-            events.note(conversation.sessionId(), new ChatEvents.Note(note.getId(), note.getKind().name(), note.getAuthor()));
-        });
-    }
-
-    private static String read(Path file) {
-        try {
-            return Files.isRegularFile(file) ? Files.readString(file) : "";
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        conversationRepository
+            .findOneWithParticipants(conversationId)
+            .ifPresent(conversation -> userRepository.findOneByLogin(actor.login()).ifPresent(conversation::addParticipant));
     }
 
     private OpenConversation current(Long claimId, Actor actor) {

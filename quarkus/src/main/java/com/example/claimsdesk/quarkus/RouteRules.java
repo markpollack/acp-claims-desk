@@ -29,13 +29,9 @@ class RouteRules {
     }
 
     private static final List<Rule> RULES = List.of(
-        rule("POST", "/api/authenticate", ANYONE),
-        rule("GET", "/api/authenticate", ANYONE),
-        rule("GET", "/api/me/events", CLAIMS_DESK),
-        rule("GET", "/api/claims/waiting", CLAIMS_DESK),
-        rule(null, "/api/claims/[^/]+/(conversation(/.*)?|approval|timeline|particulars)", CLAIMS_DESK),
-        rule("GET", "/api/claims(/.*)?", CLAIMS_DESK),
-        rule(null, "/api/claims(/.*)?", Set.of(AuthoritiesConstants.SUPERVISOR)),
+        rule(null, "/api/authenticate", ANYONE),
+        rule(null, "/api/me/events", CLAIMS_DESK),
+        rule(null, "/api/claims(/.*)?", CLAIMS_DESK),
         rule(null, "/api(/.*)?", SIGNED_IN)
     );
 

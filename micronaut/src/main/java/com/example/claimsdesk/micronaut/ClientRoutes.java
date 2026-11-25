@@ -15,8 +15,8 @@ import java.util.Map;
 
 /**
  * The built client ({@code ./npmw run webapp:build}), served as it is: a file if there is one, otherwise
- * {@code index.html}, so the client's own routes (for example {@code /claim/5}) load the client. {@code /api/**},
- * {@code /management/**} and {@code /v3/api-docs/**} are never the client.
+ * {@code index.html}, so the client's own routes (for example {@code /claim/5}) load the client. {@code /api/**} is
+ * never the client.
  */
 @Controller
 class ClientRoutes {
@@ -27,19 +27,10 @@ class ClientRoutes {
         this.client = Path.of(client).toAbsolutePath().normalize();
     }
 
-    /**
-     * Temporary, until the client stops asking for it (step 11's client lane): the one {@code /management} answer the
-     * client reads on every page load, exactly as the HTTP contract gives it.
-     */
-    @Get("/management/info")
-    Map<String, Object> info() {
-        return Map.of("display-ribbon-on-profiles", "dev", "activeProfiles", new String[] { "dev", "api-docs" });
-    }
-
     @Get(uris = { "/", "/{+path}" })
     HttpResponse<?> serve(HttpRequest<?> request, @Nullable String path) {
         String p = path == null ? "" : path;
-        if (p.startsWith("api/") || p.startsWith("management/") || p.startsWith("v3/api-docs")) {
+        if (p.startsWith("api/")) {
             return Problems.problem(request, HttpStatus.NOT_FOUND, "Not Found", "404 NOT_FOUND", Map.of());
         }
         Path file = client.resolve(p).normalize();

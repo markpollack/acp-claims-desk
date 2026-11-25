@@ -2,7 +2,6 @@ package com.example.claimsdesk.quarkus;
 
 import com.example.claimsdesk.core.error.ForbiddenException;
 import com.example.claimsdesk.core.error.NotFoundException;
-import com.example.claimsdesk.core.users.AccountException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Path.Node;
@@ -11,6 +10,7 @@ import jakarta.ws.rs.core.UriInfo;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.jboss.resteasy.reactive.server.ServerExceptionMapper;
 
 /**
@@ -36,11 +36,6 @@ class Problems {
     }
 
     @ServerExceptionMapper
-    Response account(AccountException e, UriInfo uri) {
-        return problem(400, "Account resource request invalid", e.getMessage(), TYPE, "error.http.400", uri, Map.of());
-    }
-
-    @ServerExceptionMapper
     Response badCredentials(AuthenticateResource.BadCredentials e, UriInfo uri) {
         return problem(401, "Unauthorized", e.getMessage(), TYPE, "error.http.401", uri, Map.of());
     }
@@ -53,7 +48,8 @@ class Problems {
             .stream()
             .map(v -> new FieldError(field(v), v.getMessage(), objectName(v)))
             .toList();
-        return problem(400, "Method argument not valid", e.getMessage(), CONSTRAINT_VIOLATION, "error.validation", uri, Map.of("fieldErrors", fieldErrors));
+        String detail = fieldErrors.stream().map(f -> f.field() + ": " + f.message()).collect(Collectors.joining(", "));
+        return problem(400, "Method argument not valid", detail, CONSTRAINT_VIOLATION, "error.validation", uri, Map.of("fieldErrors", fieldErrors));
     }
 
     /** A problem body in the Spring Boot app's property order. {@code title} null leaves it out. */

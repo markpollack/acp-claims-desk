@@ -1,8 +1,6 @@
 import React from 'react';
-import { Button, Table } from 'react-bootstrap';
+import { Table } from 'react-bootstrap';
 import { Link } from 'react-router';
-
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 
 import { IClaim } from 'app/shared/model/claim.model';
 import { dayDate, money, perilWords, personName, statusPill, statusWords, waitingOn } from 'app/shared/util/claims-desk';
@@ -17,15 +15,13 @@ export interface IClaimsTableProps {
   viewerLogin?: string;
   /** A supervisor's view: an Adjuster column. */
   team?: boolean;
-  /** Show the generated edit and delete buttons (supervisors only). */
-  manage?: boolean;
 }
 
 /** Newest reported first. */
 export const byReportedNewest = (a: IClaim, b: IClaim) => String(b.reportedDate ?? '').localeCompare(String(a.reportedDate ?? ''));
 
 /** The claims as a person reads them: number, policyholder, peril, dates, amount, status and what each waits on. */
-export const ClaimsTable = ({ claims, waiting, viewerLogin, team = false, manage = false }: IClaimsTableProps) => (
+export const ClaimsTable = ({ claims, waiting, viewerLogin, team = false }: IClaimsTableProps) => (
   <div className="cd-card cd-claims-table">
     <Table responsive className="mb-0" data-cy="claimsTable">
       <thead>
@@ -40,11 +36,6 @@ export const ClaimsTable = ({ claims, waiting, viewerLogin, team = false, manage
           </th>
           <th scope="col">Status</th>
           <th scope="col">Waiting on</th>
-          {manage && (
-            <th scope="col">
-              <span className="visually-hidden">Actions</span>
-            </th>
-          )}
         </tr>
       </thead>
       <tbody>
@@ -68,32 +59,6 @@ export const ClaimsTable = ({ claims, waiting, viewerLogin, team = false, manage
               <td>
                 <span className={`cd-pill ${waits.pill}`}>{waits.words}</span>
               </td>
-              {manage && (
-                <td className="text-end">
-                  <div className="btn-group flex-btn-group-container">
-                    <Button
-                      as={Link as any}
-                      to={`/claim/${claim.id}/edit`}
-                      variant="outline-primary"
-                      size="sm"
-                      data-cy="entityEditButton"
-                      aria-label={`Edit ${claim.claimNumber}`}
-                    >
-                      <FontAwesomeIcon icon="pencil-alt" /> <span className="d-none d-md-inline">Edit</span>
-                    </Button>
-                    <Button
-                      as={Link as any}
-                      to={`/claim/${claim.id}/delete`}
-                      variant="outline-danger"
-                      size="sm"
-                      data-cy="entityDeleteButton"
-                      aria-label={`Delete ${claim.claimNumber}`}
-                    >
-                      <FontAwesomeIcon icon="trash" /> <span className="d-none d-md-inline">Delete</span>
-                    </Button>
-                  </div>
-                </td>
-              )}
             </tr>
           );
         })}

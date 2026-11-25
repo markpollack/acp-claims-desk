@@ -1,258 +1,65 @@
-# ===================================================================
-# Spring Boot configuration.
-#
-# This configuration will be overridden by the Spring profile you use,
-# for example application-dev.yml if you use the "dev" profile.
-#
-# More information on profiles: https://www.jhipster.tech/profiles/
-# More information on configuration properties: https://www.jhipster.tech/common-application-properties/
-# ===================================================================
-
-# ===================================================================
-# Standard Spring Boot properties.
-# Full reference is available at:
-# https://docs.spring.io/spring-boot/appendix/application-properties/index.html
-# ===================================================================
-
----
-# Conditionally disable springdoc on missing api-docs profile
-spring:
-  config:
-    activate:
-      on-profile: '!api-docs'
-springdoc:
-  api-docs:
-    enabled: false
----
-management:
-  endpoints:
-    web:
-      base-path: /management
-      exposure:
-        include:
-          - configprops
-          - env
-          - health
-          - info
-          - jhimetrics
-          - jhiopenapigroups
-          - logfile
-          - loggers
-          - prometheus
-          - threaddump
-          - liquibase
-  endpoint:
-    health:
-      show-details: when_authorized
-      roles: 'ROLE_ADMIN'
-      probes:
-        enabled: true
-      group:
-        liveness:
-          include: livenessState
-        readiness:
-          include: readinessState,db
-    jhimetrics:
-      access: read-only
-  info:
-    git:
-      mode: full
-    env:
-      enabled: true
-  health:
-    mail:
-      enabled: false # When using the MailService, configure an SMTP server and set this to true
-  prometheus:
-    metrics:
-      export:
-        enabled: true
-        step: 60
-  observations:
-    key-values:
-      application: ${spring.application.name}
-  metrics:
-    enable:
-      http: true
-      jvm: true
-      logback: true
-      process: true
-      system: true
-    distribution:
-      percentiles-histogram:
-        all: true
-      percentiles:
-        all: 0, 0.5, 0.75, 0.95, 0.99, 1.0
-    data:
-      repository:
-        autotime:
-          enabled: true
-    tags:
-      application: ${spring.application.name}
+# The claims desk on Spring Boot. Run from the project root: ./mvnw (port 8089), after docker compose up -d.
+server:
+  port: 8089
 
 spring:
   application:
     name: claimsdesk
-  docker:
-    compose:
-      enabled: true
-      lifecycle-management: start-only
-      file: src/main/docker/services.yml
-  profiles:
-    # The commented value for `active` can be replaced with valid Spring profiles to load.
-    # Otherwise, it will be filled in by maven when building the JAR file
-    # Either way, it can be overridden by `--spring.profiles.active` value passed in the commandline or `-Dspring.profiles.active` set in `JAVA_OPTS`
-    active: '@spring.profiles.active@'
-    group:
-      dev:
-        - secret-samples
-        - api-docs
-        # Uncomment to activate TLS for the dev profile
-        #- tls
-  jmx:
-    enabled: false
-  data:
-    jpa:
-      repositories:
-        bootstrap-mode: deferred
+  # The shared PostgreSQL server (compose.yaml at the project root), this app's own database
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:5432/claimsdesk_spring
+    username: claimsdesk
+    password: claimsdesk
+  # The same changelog and sample data in all three apps
+  liquibase:
+    change-log: classpath:config/liquibase/master.xml
+    contexts: dev, faker
+  # Pure JPA on the core's entities, with the Hibernate settings all three apps share, so the columns match
   jpa:
     open-in-view: false
-    properties:
-      hibernate.jdbc.time_zone: UTC
-      hibernate.timezone.default_storage: NORMALIZE
-      hibernate.type.preferred_instant_jdbc_type: TIMESTAMP
-      hibernate.id.new_generator_mappings: true
-      hibernate.connection.provider_disables_autocommit: true
-      hibernate.cache.use_second_level_cache: false
-      hibernate.cache.use_query_cache: false
-      hibernate.generate_statistics: false
-      # modify batch size as necessary
-      hibernate.jdbc.batch_size: 25
-      hibernate.order_inserts: true
-      hibernate.order_updates: true
-      hibernate.query.fail_on_pagination_over_collection_fetch: true
-      hibernate.query.in_clause_parameter_padding: true
     hibernate:
       ddl-auto: none
       naming:
         physical-strategy: org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy
         implicit-strategy: org.springframework.boot.hibernate.SpringImplicitNamingStrategy
-  messages:
-    basename: i18n/messages
-  main:
-    allow-bean-definition-overriding: true
-  mvc:
-    problemdetails:
-      enabled: true
+    properties:
+      hibernate.jdbc.time_zone: UTC
+      hibernate.timezone.default_storage: NORMALIZE
+      hibernate.type.preferred_instant_jdbc_type: TIMESTAMP
+  jackson:
+    serialization:
+      indent-output: true
+  # The JWT's authorities are in its "auth" claim, as they are
   security:
     oauth2:
       resourceserver:
         jwt:
           authority-prefix: ''
           authorities-claim-name: auth
-  task:
-    execution:
-      thread-name-prefix: claimsdesk-task-
-      pool:
-        core-size: 2
-        max-size: 50
-        queue-capacity: 10000
-    scheduling:
-      thread-name-prefix: claimsdesk-scheduling-
-      pool:
-        size: 2
-  thymeleaf:
-    mode: HTML
-  output:
-    ansi:
-      console-available: true
+  # The SDK's starter serves the @AcpAgent bean over the in-process transport (AgentWiring), and keeps running when
+  # that transport ends.
+  acp:
+    agent:
+      request-timeout: ${claims-desk.agent.turn-timeout}
+      shutdown-on-transport-end: false
 
-server:
-  servlet:
-    session:
-      cookie:
-        http-only: true
-
-springdoc:
-  show-actuator: true
-
-# Properties to be exposed on the /info management endpoint
-info:
-  # Comma separated list of profiles that will trigger the ribbon to show
-  display-ribbon-on-profiles: 'dev'
-
-# ===================================================================
-# JHipster specific properties
-#
-# Full reference is available at: https://www.jhipster.tech/common-application-properties/
-# ===================================================================
-
-jhipster:
-  clientApp:
-    name: 'claimsdeskApp'
-  # By default CORS is disabled. Uncomment to enable.
-  # cors:
-  #   allowed-origins: "http://localhost:8100,http://localhost:9000"
-  #   allowed-methods: "*"
-  #   allowed-headers: "*"
-  #   exposed-headers: "Authorization,Link,X-Total-Count,X-${jhipster.clientApp.name}-alert,X-${jhipster.clientApp.name}-error,X-${jhipster.clientApp.name}-params"
-  #   allow-credentials: true
-  #   max-age: 1800
-  mail:
-    from: claimsdesk@localhost
-  api-docs:
-    default-include-pattern: /api/**
-    management-include-pattern: /management/**
-    title: Claimsdesk API
-    description: Claimsdesk API documentation
-    version: 0.0.1
-    terms-of-service-url:
-    contact-name:
-    contact-url:
-    contact-email:
-    license: unlicensed
-    license-url:
-  security:
-    content-security-policy: "default-src 'self'; frame-src 'self' data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://storage.googleapis.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:"
-
-
-# jhipster-needle-add-application-yaml-document
----
-# ===================================================================
-# Application specific properties
-# Add your own application properties here, see the ApplicationProperties class
-# to have type-safe configuration, like in the JHipsterProperties above
-#
-# More documentation is available at:
-# https://www.jhipster.tech/common-application-properties/
-# ===================================================================
-
-# application:
-
-# The agent: Claude Code through its ACP adapter, over stdio, one process per conversation. The adapter needs
-# Node.js 22 or later on the PATH and a Claude Code login.
 claims-desk:
+  # Sign-in: HS512 with this secret (the same in all three apps, so a token from one is valid in the others)
+  jwt:
+    base64-secret: YTBkNGUyMGE4ZWQyNWQ3NmQwMzNlOWJjMzQxZmJmMTkwMmI4YWQzODk3ODFiMDAzMzUzZTgxMTk5YThjYmE1NjFiZDY1MzZhMjJmMjBmZjQwN2VkZjk0ZmJjZmNiYTdiMzY0NjM2MDg0MjdmYmEwNjEwMTBjMGYxNjhhMjAyODc=
+    token-validity-in-seconds: 86400
+    token-validity-in-seconds-for-remember-me: 2592000
+  # The agent: Claude Code through its ACP adapter, over stdio, one process per conversation. The adapter needs
+  # Node.js 22 or later on the PATH and a Claude Code login. The same settings in all three apps.
   agent:
     command:
       - npx
       - -y
       - '@agentclientprotocol/claude-agent-acp@0.110.0'
-    # The Claude Code setting sources the adapter loads (user, project, local). None: the operator's own Claude Code
-    # settings (permissions, CLAUDE.md, plugins) do not apply to the claims agent.
     setting-sources: []
-    # The Claude Code permission mode set on each session. The adapter would otherwise start in auto mode, which
-    # approves edits and commands itself and never asks the application.
     permission-mode: default
     work-root: target/conversations
     domain-dir: domain
-    # How long one ACP request may take, a whole turn included, with a person answering a permission request on the way.
     turn-timeout: 15m
-    # How long a permission request waits for someone in the conversation before it is cancelled.
     permission-timeout: 10m
-    # The most an adjuster may approve, after the deductible. The agent is told it; the approval endpoint enforces it.
     adjuster-limit: 10000
-
-# The SDK's starter serves the @AcpAgent bean over the in-process transport (AgentWiring's AcpAgentTransport bean,
-# which replaces stdio), and keeps running when that transport ends.
-spring.acp.agent:
-  request-timeout: ${claims-desk.agent.turn-timeout}
-  shutdown-on-transport-end: false

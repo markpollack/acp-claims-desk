@@ -3,7 +3,6 @@ package com.example.claimsdesk.core.claims;
 import com.example.claimsdesk.agent.Actor;
 import com.example.claimsdesk.agent.ClaimsAgentProperties;
 import com.example.claimsdesk.core.AuthoritiesConstants;
-import com.example.claimsdesk.core.Transactions;
 import com.example.claimsdesk.core.data.ConversationRepository;
 import com.example.claimsdesk.core.data.CoverageRepository;
 import com.example.claimsdesk.core.data.EvidenceRepository;
@@ -49,7 +48,6 @@ public class ClaimParticularsService {
 
     public record Particulars(String policyHolder, Amounts amounts, List<EvidenceItem> evidence, List<PersonOnClaim> people) {}
 
-    private final Transactions tx;
     private final ClaimAccess claimAccess;
     private final ClaimDecisionService decisions;
     private final CoverageRepository coverageRepository;
@@ -58,7 +56,6 @@ public class ClaimParticularsService {
     private final BigDecimal adjusterLimit;
 
     public ClaimParticularsService(
-        Transactions tx,
         ClaimAccess claimAccess,
         ClaimDecisionService decisions,
         CoverageRepository coverageRepository,
@@ -66,7 +63,6 @@ public class ClaimParticularsService {
         ConversationRepository conversationRepository,
         ClaimsAgentProperties properties
     ) {
-        this.tx = tx;
         this.claimAccess = claimAccess;
         this.decisions = decisions;
         this.coverageRepository = coverageRepository;
@@ -76,10 +72,8 @@ public class ClaimParticularsService {
     }
 
     public Particulars particulars(Long claimId, Actor actor) {
-        return tx.read(() -> {
-            Claim claim = claimAccess.claim(claimId, actor);
-            return new Particulars(claim.getPolicy().getPolicyHolder().getName(), amounts(claim), evidence(claimId), people(claim));
-        });
+        Claim claim = claimAccess.claim(claimId, actor);
+        return new Particulars(claim.getPolicy().getPolicyHolder().getName(), amounts(claim), evidence(claimId), people(claim));
     }
 
     private Amounts amounts(Claim claim) {

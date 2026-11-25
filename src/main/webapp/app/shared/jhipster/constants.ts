@@ -5,6 +5,7 @@ export const MESSAGE_PARAM_HEADER_NAME = 'x-claimsdeskapp-params';
 export const AUTHENTICATION_TOKEN_KEY = 'jhi-authenticationToken';
 
 export enum Authority {
-  ADMIN = 'ROLE_ADMIN',
+  ADJUSTER = 'ROLE_ADJUSTER',
+  SUPERVISOR = 'ROLE_SUPERVISOR',
   USER = 'ROLE_USER',
 }

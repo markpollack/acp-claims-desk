@@ -14,8 +14,8 @@ export default defineConfig(
       },
     },
   },
-  { ignores: ['src/main/docker/'] },
-  { ignores: ['target/classes/static/', 'target/'] },
+  // every build's output, the Quarkus and Micronaut apps' included
+  { ignores: ['**/target/'] },
   eslint.configs.recommended,
   {
     files: ['**/*.{js,cjs,mjs}'],

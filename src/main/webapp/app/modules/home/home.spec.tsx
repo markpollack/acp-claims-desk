@@ -7,7 +7,7 @@ import { vi } from 'vitest';
 import { Provider } from 'react-redux';
 
 import { meEvent } from 'app/shared/reducers/needs-you';
-import { ADMIN, ALICE, BOB, BOBS_CLAIMS, SAMPLE_CLAIMS } from 'app/shared/util/claims-desk.fixture';
+import { ALICE, BOB, BOBS_CLAIMS, PLAIN_USER, SAMPLE_CLAIMS } from 'app/shared/util/claims-desk.fixture';
 import { serve, storeFor } from 'app/shared/util/claims-desk.test-store';
 
 import Home from './home';
@@ -34,8 +34,8 @@ describe('Home', () => {
 
   it('shows a plain page to an account that reaches no claims', () => {
     const get = serve([]);
-    const { container } = renderHome(ADMIN);
-    expect(container.textContent).toContain('signed in as admin');
+    const { container } = renderHome(PLAIN_USER);
+    expect(container.textContent).toContain('signed in as user');
     expect(container.querySelector('.cd-task')).toBeNull();
     expect(get).not.toHaveBeenCalled();
   });

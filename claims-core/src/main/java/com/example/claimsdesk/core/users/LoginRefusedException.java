@@ -1,17 +1,9 @@
 package com.example.claimsdesk.core.users;
 
-/** The login cannot sign in: no such user, or not activated. The application answers 401 either way. */
+/** The login cannot sign in: no such user, not activated, or a wrong password. The application answers 401. */
 public class LoginRefusedException extends RuntimeException {
 
-    private final boolean notActivated;
-
-    public LoginRefusedException(String message, boolean notActivated) {
+    public LoginRefusedException(String message) {
         super(message);
-        this.notActivated = notActivated;
-    }
-
-    /** Whether the user exists but has not activated their account. */
-    public boolean notActivated() {
-        return notActivated;
     }
 }

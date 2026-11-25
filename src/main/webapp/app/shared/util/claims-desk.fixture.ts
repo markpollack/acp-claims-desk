@@ -33,4 +33,4 @@ export const BOBS_CLAIMS = SAMPLE_CLAIMS.filter(c => c.assignedAdjuster?.login =
 
 export const BOB = { login: 'bob', firstName: 'Bob', activated: true, authorities: ['ROLE_USER', 'ROLE_ADJUSTER'] };
 export const ALICE = { login: 'alice', firstName: 'Alice', activated: true, authorities: ['ROLE_USER', 'ROLE_SUPERVISOR'] };
-export const ADMIN = { login: 'admin', firstName: 'Administrator', activated: true, authorities: ['ROLE_USER', 'ROLE_ADMIN'] };
+export const PLAIN_USER = { login: 'user', firstName: 'User', activated: true, authorities: ['ROLE_USER'] };

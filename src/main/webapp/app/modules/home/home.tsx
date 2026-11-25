@@ -28,7 +28,7 @@ const DeskHome = ({ account, supervisor }: { account: any; supervisor: boolean }
   const others = waiting.filter(w => !(w.kind === 'approval' && w.needsMe));
 
   useEffect(() => {
-    dispatch(getEntities({}));
+    dispatch(getEntities());
   }, []);
 
   // A request asked or settled changes what the claims wait on.

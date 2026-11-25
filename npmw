@@ -5,7 +5,7 @@ basedir=$(dirname "$0")
 if [ -f "$basedir/mvnw" ]; then
   bindir="$basedir/target/node"
   repodir="$basedir/target/node/node_modules"
-  installCommand="$basedir/mvnw --batch-mode -ntp -Pwebapp frontend:install-node-and-npm@install-node-and-npm"
+  installCommand="$basedir/mvnw --batch-mode -ntp frontend:install-node-and-npm@install-node-and-npm"
 else
   echo "Using npm installed globally"
   exec npm "$@"

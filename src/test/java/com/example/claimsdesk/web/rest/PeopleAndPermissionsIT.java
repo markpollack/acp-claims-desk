@@ -1,10 +1,13 @@
 package com.example.claimsdesk.web.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
@@ -12,7 +15,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.example.claimsdesk.IntegrationTest;
 import com.example.claimsdesk.core.AuthoritiesConstants;
-import com.example.claimsdesk.core.data.ConversationRepository;
 import com.example.claimsdesk.core.domain.Authority;
 import com.example.claimsdesk.core.domain.Claim;
 import com.example.claimsdesk.core.domain.ClaimNote;
@@ -70,9 +72,6 @@ class PeopleAndPermissionsIT {
     @Autowired
     private TransactionTemplate tx;
 
-    @Autowired
-    private ConversationRepository conversationRepository;
-
     private Claim water;
     private Claim laundry;
     private Claim fire;
@@ -126,6 +125,42 @@ class PeopleAndPermissionsIT {
     // 1. The logged-in user reaches the right claim and its conversation.
 
     @Test
+    void theClaimsListNamesEachClaimsPolicyholder() throws Exception {
+        mvc.perform(get("/api/claims").with(bob()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[?(@.claimNumber == 'CLM-2026-0005')].policy.policyHolder.name").value("Grace Lin"))
+            .andExpect(jsonPath("$[*].claimNumber").value(not(hasItem("CLM-2026-0002"))));
+    }
+
+    @Test
+    void nothingIsWaitingBeforeTheAgentAsks() throws Exception {
+        mvc.perform(get("/api/claims/waiting").with(bob())).andExpect(status().isOk()).andExpect(jsonPath("$").value(empty()));
+    }
+
+    @Test
+    void bobSeesHisClaimWaitingAndDougDoesNotSeeBobs() throws Exception {
+        mvc.perform(post(chat(fire, "")).with(bob())).andExpect(status().isOk());
+        MvcResult stream = stream(fire, bob());
+        send(fire, bob(), "Draft the decision: write decision-draft.md");
+        String id = pendingRequest(waitFor(stream, "\"status\":\"pending\""));
+
+        mvc.perform(get("/api/claims/waiting").with(bob()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$", hasSize(1)))
+            .andExpect(jsonPath("$[0].claimId").value(fire.getId()))
+            .andExpect(jsonPath("$[0].claimNumber").value("CLM-2026-0005"));
+        mvc.perform(get("/api/claims/waiting").with(alice()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[*].claimNumber").value(hasItem("CLM-2026-0005")));
+        mvc.perform(get("/api/claims/waiting").with(doug())).andExpect(status().isOk()).andExpect(jsonPath("$").value(empty()));
+        mvc.perform(get("/api/claims/waiting").with(plainUser())).andExpect(status().isForbidden());
+
+        mvc.perform(answer(fire, id, bob(), false)).andExpect(status().isNoContent());
+        waitFor(stream, "event:done");
+        mvc.perform(get("/api/claims/waiting").with(bob())).andExpect(status().isOk()).andExpect(jsonPath("$").value(empty()));
+    }
+
+    @Test
     void eachPersonReachesOnlyTheClaimsTheyMaySee() throws Exception {
         mvc.perform(get("/api/claims").with(bob()))
             .andExpect(status().isOk())
@@ -134,7 +169,7 @@ class PeopleAndPermissionsIT {
             .andExpect(jsonPath("$[0].assignedAdjuster.email").doesNotExist());
         mvc.perform(get("/api/claims/" + laundry.getId()).with(bob())).andExpect(status().isForbidden());
         mvc.perform(get("/api/claims/" + fire.getId()).with(alice())).andExpect(status().isOk());
-        mvc.perform(get("/api/claims").with(admin())).andExpect(status().isForbidden());
+        mvc.perform(get("/api/claims").with(plainUser())).andExpect(status().isForbidden());
 
         mvc.perform(post(chat(fire, "")).with(doug())).andExpect(status().isForbidden());
         mvc.perform(post(chat(fire, "/messages")).with(doug()).contentType(MediaType.APPLICATION_JSON).content(text("Hi"))).andExpect(
@@ -143,13 +178,6 @@ class PeopleAndPermissionsIT {
         mvc.perform(post(chat(fire, "/messages")).with(bob()).contentType(MediaType.APPLICATION_JSON).content(text("Hi"))).andExpect(
             status().isNotFound()
         );
-    }
-
-    @Test
-    void bobCannotReadDougsEvidenceThroughTheGeneratedApi() throws Exception {
-        mvc.perform(get("/api/evidences/" + laundryInvoice.getId()).with(bob())).andExpect(status().isForbidden());
-        mvc.perform(get("/api/evidences").with(bob())).andExpect(status().isForbidden());
-        mvc.perform(get("/api/evidences/" + laundryInvoice.getId()).with(alice())).andExpect(status().isOk());
     }
 
     // 2. Bob and alice share a conversation, each message with its own identity.
@@ -174,12 +202,13 @@ class PeopleAndPermissionsIT {
         );
         assertThat(events).contains("policy-schedule.md");
         Conversation conversation = tx.execute(status ->
-            conversationRepository
-                .findAllWithEagerRelationships()
-                .stream()
-                .filter(c -> c.getClaim().getId().equals(fire.getId()))
-                .findFirst()
-                .orElseThrow()
+            em
+                .createQuery(
+                    "select c from Conversation c left join fetch c.participants where c.claim.id = :claim",
+                    Conversation.class
+                )
+                .setParameter("claim", fire.getId())
+                .getSingleResult()
         );
         assertThat(conversation.getParticipants()).extracting(User::getLogin).containsExactlyInAnyOrder("bob", "alice");
     }
@@ -292,27 +321,6 @@ class PeopleAndPermissionsIT {
         mvc.perform(approve(fire, "1", alice())).andExpect(status().isBadRequest());
     }
 
-    @Test
-    void editingTheClaimCannotRecordADecisionEvenForTheSupervisor() throws Exception {
-        String approved = "{\"id\":" + fire.getId() + ",\"status\":\"APPROVED\",\"amountApproved\":1000000}";
-        mvc.perform(
-            patch("/api/claims/" + fire.getId())
-                .with(alice())
-                .contentType("application/merge-patch+json")
-                .content(approved)
-        ).andExpect(status().isForbidden());
-        String amountOnly = "{\"id\":" + fire.getId() + ",\"amountApproved\":37500}";
-        mvc.perform(
-            patch("/api/claims/" + fire.getId())
-                .with(alice())
-                .contentType("application/merge-patch+json")
-                .content(amountOnly)
-        ).andExpect(status().isForbidden());
-        mvc.perform(get("/api/claims/" + fire.getId()).with(alice()))
-            .andExpect(jsonPath("$.status").value("IN_REVIEW"))
-            .andExpect(jsonPath("$.amountApproved").doesNotExist());
-    }
-
     // 5. The claim page: server times on every event, who is here, and the amounts the code computes.
 
     @Test
@@ -368,7 +376,7 @@ class PeopleAndPermissionsIT {
             .andExpect(jsonPath("$.evidence[0].fileName").value("invoice.md"));
         mvc.perform(get(particulars(fire)).with(doug())).andExpect(status().isForbidden());
         mvc.perform(get(particulars(laundry)).with(bob())).andExpect(status().isForbidden());
-        mvc.perform(get(particulars(fire)).with(admin())).andExpect(status().isForbidden());
+        mvc.perform(get(particulars(fire)).with(plainUser())).andExpect(status().isForbidden());
 
         tx.executeWithoutResult(status ->
             query("select c from Coverage c where c.policy.policyNumber in :keys", Coverage.class, List.of("HG-402117")).forEach(em::remove)
@@ -512,7 +520,7 @@ class PeopleAndPermissionsIT {
             .perform(get("/api/me/events").with(doug()).accept(MediaType.TEXT_EVENT_STREAM))
             .andExpect(request().asyncStarted())
             .andReturn();
-        mvc.perform(get("/api/me/events").with(admin()).accept(MediaType.TEXT_EVENT_STREAM)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/me/events").with(plainUser()).accept(MediaType.TEXT_EVENT_STREAM)).andExpect(status().isForbidden());
 
         MvcResult stream = approvalAsked("37500");
         String id = approvalRequest(stream.getResponse().getContentAsString());
@@ -615,13 +623,13 @@ class PeopleAndPermissionsIT {
     }
 
     private String workingDirectory(Claim claim) {
-        return conversationRepository
-            .findAll()
-            .stream()
-            .filter(c -> c.getClaim().getId().equals(claim.getId()))
-            .findFirst()
-            .orElseThrow()
-            .getWorkingDirectory();
+        return tx.execute(status ->
+            em
+                .createQuery("select c from Conversation c where c.claim.id = :claim", Conversation.class)
+                .setParameter("claim", claim.getId())
+                .getSingleResult()
+                .getWorkingDirectory()
+        );
     }
 
     private static String chat(Claim claim, String path) {
@@ -648,13 +656,17 @@ class PeopleAndPermissionsIT {
         return user("alice").authorities(() -> AuthoritiesConstants.SUPERVISOR, () -> AuthoritiesConstants.USER);
     }
 
-    private static RequestPostProcessor admin() {
-        return user("admin").authorities(() -> AuthoritiesConstants.ADMIN, () -> AuthoritiesConstants.USER);
+    /** Signed in, but neither an adjuster nor a supervisor. */
+    private static RequestPostProcessor plainUser() {
+        return user("user").authorities(() -> AuthoritiesConstants.USER);
     }
 
     private User person(String login) {
-        User user = UserResourceIT.createEntity();
+        User user = new User();
         user.setLogin(login);
+        user.setPassword("$2a$10$" + "x".repeat(53));
+        user.setActivated(true);
+        user.setFirstName(Character.toUpperCase(login.charAt(0)) + login.substring(1));
         user.setEmail(login + "@example.com");
         String role = "alice".equals(login) ? AuthoritiesConstants.SUPERVISOR : AuthoritiesConstants.ADJUSTER;
         user.getAuthorities().add(em.find(Authority.class, role));

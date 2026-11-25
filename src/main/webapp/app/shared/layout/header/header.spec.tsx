@@ -15,20 +15,10 @@ vi.mock('app/shared/util/event-stream', () => ({ openEventStream: vi.fn(() => Pr
 
 describe('Header', () => {
   let mountedWrapper;
-  const adminProps = {
-    isAuthenticated: true,
-    isAdmin: true,
-  };
-  const userProps = {
-    ...adminProps,
-    isAdmin: false,
-  };
-  const guestProps = {
-    isAdmin: false,
-    isAuthenticated: false,
-  };
+  const userProps = { isAuthenticated: true };
+  const guestProps = { isAuthenticated: false };
 
-  const wrapper = (props = adminProps, account?: Record<string, unknown>) => {
+  const wrapper = (props = userProps, account?: Record<string, unknown>) => {
     if (!mountedWrapper) {
       const store = storeFor(account);
       const { container } = render(
@@ -47,32 +37,14 @@ describe('Header', () => {
     mountedWrapper = undefined;
   });
 
-  it('should render a Header component for an admin with LoadingBar, Navbar, Nav and no ribbon', () => {
-    const html = wrapper();
-
-    // Find Navbar component
-    expect(html).toContain('navbar');
-    // Find AdminMenu component
-    expect(html).toContain('admin-menu');
-    // Find EntitiesMenu component
-    expect(html).toContain('entity-menu');
-    // Find AccountMenu component
-    expect(html).toContain('account-menu');
-    // No Ribbon
-    expect(html).not.toContain('ribbon');
-  });
-
-  it('should render a Header component with logged-in User', () => {
+  it('should render a Header component with logged-in User, an account menu and no ribbon, admin or entity menu', () => {
     const html = wrapper(userProps);
 
-    // Find Navbar component
     expect(html).toContain('navbar');
-    // Not find AdminMenu component
-    expect(html).not.toContain('admin-menu');
-    // Not find EntitiesMenu component: a plain user reaches no entity
-    expect(html).not.toContain('entity-menu');
-    // Find AccountMenu component
     expect(html).toContain('account-menu');
+    expect(html).not.toContain('admin-menu');
+    expect(html).not.toContain('entity-menu');
+    expect(html).not.toContain('ribbon');
   });
 
   it('should render a Header component with no logged-in User', () => {
@@ -80,11 +52,7 @@ describe('Header', () => {
 
     // Find Navbar component
     expect(html).toContain('navbar');
-    // Not find AdminMenu component
-    expect(html).not.toContain('admin-menu');
-    // Not find EntitiesMenu component
     expect(html).not.toContain('entity-menu');
-    // Find AccountMenu component
     expect(html).toContain('account-menu');
   });
 
@@ -96,20 +64,17 @@ describe('Header', () => {
     expect(html).toContain('My claims');
     expect(html).toContain('href="/claim"');
     expect(html).toContain('Bob · Adjuster');
-    // Adjusters reach only their claims, so no generated entity menu
-    expect(html).not.toContain('entity-menu');
     expect(html).toContain('account-menu');
     // No bell while nothing needs him
     expect(html).not.toContain('fa-bell');
   });
 
-  it("links a supervisor to the team's claims, with her name and role, and keeps the entity menu", () => {
+  it("links a supervisor to the team's claims, with her name and role", () => {
     const html = wrapper(userProps, ALICE);
 
     expect(html).toContain("Team's claims");
     expect(html).toContain('Alice · Supervisor');
-    expect(html).toContain('entity-menu');
-    expect(html).not.toContain('admin-menu');
+    expect(html).not.toContain('entity-menu');
     // A quiet bell: nothing needs her yet
     expect(html).toContain('aria-label="Nothing needs you"');
     expect(html).not.toContain('cd-bell-count');

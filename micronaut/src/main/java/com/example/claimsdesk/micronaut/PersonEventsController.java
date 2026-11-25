@@ -1,7 +1,7 @@
 package com.example.claimsdesk.micronaut;
 
 import com.example.claimsdesk.agent.Actor;
-import com.example.claimsdesk.core.conversation.PermissionDesk;
+import com.example.claimsdesk.core.ClaimsDeskCore;
 import com.example.claimsdesk.core.conversation.PersonEvents;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micronaut.http.HttpResponse;
@@ -12,7 +12,6 @@ import io.micronaut.http.sse.Event;
 import io.micronaut.scheduling.TaskExecutors;
 import io.micronaut.scheduling.annotation.ExecuteOn;
 import io.micronaut.security.authentication.Authentication;
-import io.micronaut.transaction.annotation.Transactional;
 import org.reactivestreams.Publisher;
 
 /**
@@ -24,20 +23,19 @@ import org.reactivestreams.Publisher;
 @ExecuteOn(TaskExecutors.BLOCKING)
 class PersonEventsController {
 
-    private final PersonEvents personEvents;
-    private final PermissionDesk permissionDesk;
+    private final ClaimsDeskCore core;
     private final ObjectMapper json;
 
-    PersonEventsController(PersonEvents personEvents, PermissionDesk permissionDesk, ObjectMapper json) {
-        this.personEvents = personEvents;
-        this.permissionDesk = permissionDesk;
+    PersonEventsController(ClaimsDeskCore core, ObjectMapper json) {
+        this.core = core;
         this.json = json;
     }
 
     @Get(produces = MediaType.TEXT_EVENT_STREAM)
-    @Transactional(readOnly = true)
     HttpResponse<Publisher<Event<String>>> events(Authentication authentication) {
         Actor actor = Actors.of(authentication);
-        return HttpResponse.ok(SseStream.open(json, stream -> personEvents.subscribe(actor, () -> permissionDesk.needsYou(actor), stream)));
+        return HttpResponse.ok(
+            SseStream.open(json, stream -> core.personEvents().subscribe(actor, () -> core.permissionDesk().needsYou(actor), stream))
+        );
     }
 }

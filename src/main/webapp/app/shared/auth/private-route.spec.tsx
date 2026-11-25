@@ -66,7 +66,7 @@ describe('private-route component', () => {
         isAuthenticated: true,
         sessionHasBeenFetched: true,
         account: {
-          authorities: ['ADMIN'],
+          authorities: ['ROLE_SUPERVISOR'],
         },
       },
     );
@@ -90,7 +90,7 @@ describe('private-route component', () => {
         isAuthenticated: false,
         sessionHasBeenFetched: true,
         account: {
-          authorities: ['ADMIN'],
+          authorities: ['ROLE_SUPERVISOR'],
         },
       },
     );
@@ -113,15 +113,15 @@ describe('hasAnyAuthority', () => {
 
   it('should return true when authorities is valid and hasAnyAuthorities contains an authority', () => {
     expect(hasAnyAuthority([Authority.USER], [Authority.USER])).toEqual(true);
-    expect(hasAnyAuthority([Authority.USER, Authority.ADMIN], [Authority.USER])).toEqual(true);
-    expect(hasAnyAuthority([Authority.USER, Authority.ADMIN], [Authority.USER, Authority.ADMIN])).toEqual(true);
-    expect(hasAnyAuthority([Authority.USER, Authority.ADMIN], [Authority.USER, 'ROLEADMIN'])).toEqual(true);
-    expect(hasAnyAuthority([Authority.USER, Authority.ADMIN], [Authority.ADMIN])).toEqual(true);
+    expect(hasAnyAuthority([Authority.USER, Authority.SUPERVISOR], [Authority.USER])).toEqual(true);
+    expect(hasAnyAuthority([Authority.USER, Authority.SUPERVISOR], [Authority.USER, Authority.SUPERVISOR])).toEqual(true);
+    expect(hasAnyAuthority([Authority.USER, Authority.SUPERVISOR], [Authority.USER, 'ROLESUPERVISOR'])).toEqual(true);
+    expect(hasAnyAuthority([Authority.USER, Authority.SUPERVISOR], [Authority.SUPERVISOR])).toEqual(true);
   });
 
   it('should return false when authorities is valid and hasAnyAuthorities does not contain an authority', () => {
-    expect(hasAnyAuthority([Authority.USER], [Authority.ADMIN])).toEqual(false);
-    expect(hasAnyAuthority([Authority.USER, Authority.ADMIN], ['ROLE_USERSS'])).toEqual(false);
-    expect(hasAnyAuthority([Authority.USER, Authority.ADMIN], ['ROLEUSER', 'ROLEADMIN'])).toEqual(false);
+    expect(hasAnyAuthority([Authority.USER], [Authority.SUPERVISOR])).toEqual(false);
+    expect(hasAnyAuthority([Authority.USER, Authority.SUPERVISOR], ['ROLE_USERSS'])).toEqual(false);
+    expect(hasAnyAuthority([Authority.USER, Authority.SUPERVISOR], ['ROLEUSER', 'ROLESUPERVISOR'])).toEqual(false);
   });
 });

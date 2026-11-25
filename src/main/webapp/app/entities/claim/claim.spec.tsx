@@ -51,7 +51,7 @@ describe('Claims list', () => {
     expect(container.querySelector('[data-cy="entityDeleteButton"]')).toBeNull();
   });
 
-  it("shows a supervisor the team's claims with an Adjuster column, and keeps the generated buttons", async () => {
+  it("shows a supervisor the team's claims with an Adjuster column, without create, edit or delete", async () => {
     serve(SAMPLE_CLAIMS);
     const { container } = renderList(ALICE);
 
@@ -60,8 +60,8 @@ describe('Claims list', () => {
     expect(screen.getByRole('columnheader', { name: 'Adjuster' })).toBeTruthy();
     const dougs = [...container.querySelectorAll('tbody tr')].find(r => r.textContent?.includes('CLM-2026-0002'));
     expect(dougs?.textContent).toContain('Doug');
-    expect(container.querySelector('[data-cy="entityCreateButton"]')).not.toBeNull();
-    expect(container.querySelectorAll('[data-cy="entityEditButton"]')).toHaveLength(5);
-    expect(container.querySelectorAll('[data-cy="entityDeleteButton"]')).toHaveLength(5);
+    expect(container.querySelector('[data-cy="entityCreateButton"]')).toBeNull();
+    expect(container.querySelector('[data-cy="entityEditButton"]')).toBeNull();
+    expect(container.querySelector('[data-cy="entityDeleteButton"]')).toBeNull();
   });
 });

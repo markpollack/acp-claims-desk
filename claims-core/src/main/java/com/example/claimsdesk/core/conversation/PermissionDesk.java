@@ -12,11 +12,11 @@ import com.example.claimsdesk.agent.Actor;
 import com.example.claimsdesk.agent.ClaimsAgentProperties;
 import com.example.claimsdesk.agent.ClaimsMeta;
 import com.example.claimsdesk.agent.WorkingDirectory;
-import com.example.claimsdesk.core.Transactions;
 import com.example.claimsdesk.core.claims.ClaimAccess;
 import com.example.claimsdesk.core.claims.ClaimDecisionService;
+import com.example.claimsdesk.core.data.ClaimNoteRepository;
 import com.example.claimsdesk.core.data.ClaimRepository;
-import com.example.claimsdesk.core.domain.Claim;
+import com.example.claimsdesk.core.domain.ClaimNote;
 import com.example.claimsdesk.core.domain.enumeration.NoteKind;
 import com.example.claimsdesk.core.error.ForbiddenException;
 import java.math.BigDecimal;
@@ -25,7 +25,6 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -49,9 +48,13 @@ import org.slf4j.LoggerFactory;
  * ({@link ClaimsMeta#APPROVAL}). The amount is a proposal. The server works out who may answer from the amount (a
  * supervisor above the adjuster's limit, else an adjuster) and refuses anyone else. An "approve" is recorded through
  * {@link ClaimDecisionService#approve}, under the answering person's own login, which checks their authority, the
- * claim's state and the payable maximum. Only once the decision is recorded does the agent hear the answer. If the
+ * claim's state and the payable maximum. Only once the decision is committed does the agent hear the answer. If the
  * service refuses, the request stays pending and the agent hears nothing.
  * </ul>
+ *
+ * <p>Waiting for a person touches no database: the conversation's claim and adjuster are kept from when it opened.
+ * The only writes are in {@link #answer}, called from the application's endpoint inside its transaction; what the
+ * answer tells the conversation, the people and the agent is handed back to run after that transaction commits.
  *
  * <p>Each pending request is shown in the conversation with "Yes, once" and "No", never an "always" option, and on the
  * personal stream of each person who may answer it ({@link PersonEvents}). A second answer, or an answer for another
@@ -74,6 +77,7 @@ public class PermissionDesk {
         String id,
         Long claimId,
         String claimNumber,
+        @Nullable String assignedAdjuster,
         String sessionId,
         String kind,
         String title,
@@ -113,52 +117,41 @@ public class PermissionDesk {
         }
     }
 
-    /** A draft write a person allowed: what was allowed, and by whom. */
-    public record AllowedDraft(String content, String allowedBy) {}
+    /** The open conversations, by ACP session: their claim, its adjuster and the working directory. */
+    private record Conversation(Long claimId, String claimNumber, @Nullable String assignedAdjuster, Path workingDirectory) {}
 
-    /**
-     * The open conversations, by ACP session: their claim and working directory, and what to do before an approval
-     * request is shown (add the allowed draft to the claim's timeline, so the thread reads draft, then request).
-     */
-    private record Conversation(Long claimId, String claimNumber, Path workingDirectory, Runnable beforeApproval) {}
-
-    private final Transactions tx;
     private final ChatEvents events;
     private final PersonEvents personEvents;
     private final ClaimDecisionService decisions;
-    private final ClaimAccess claimAccess;
     private final ClaimRepository claimRepository;
+    private final ClaimNoteRepository claimNoteRepository;
     private final ClaimsAgentProperties properties;
     private final Map<String, Conversation> conversations = new ConcurrentHashMap<>();
     private final Map<String, Pending> pending = new ConcurrentHashMap<>();
-    private final Map<String, AllowedDraft> allowed = new ConcurrentHashMap<>();
 
     public PermissionDesk(
-        Transactions tx,
         ChatEvents events,
         PersonEvents personEvents,
         ClaimDecisionService decisions,
-        ClaimAccess claimAccess,
         ClaimRepository claimRepository,
+        ClaimNoteRepository claimNoteRepository,
         ClaimsAgentProperties properties
     ) {
-        this.tx = tx;
         this.events = events;
         this.personEvents = personEvents;
         this.decisions = decisions;
-        this.claimAccess = claimAccess;
         this.claimRepository = claimRepository;
+        this.claimNoteRepository = claimNoteRepository;
         this.properties = properties;
     }
 
-    void opened(String sessionId, Long claimId, String claimNumber, Path workingDirectory, Runnable beforeApproval) {
-        conversations.put(sessionId, new Conversation(claimId, claimNumber, workingDirectory, beforeApproval));
+    void opened(String sessionId, Long claimId, String claimNumber, @Nullable String assignedAdjuster, Path workingDirectory) {
+        conversations.put(sessionId, new Conversation(claimId, claimNumber, assignedAdjuster, workingDirectory));
     }
 
     /** The conversation ended: its requests still waiting end too, unanswered. */
     void closed(String sessionId) {
         conversations.remove(sessionId);
-        allowed.remove(sessionId);
         pending
             .values()
             .stream()
@@ -167,7 +160,7 @@ public class PermissionDesk {
                 synchronized (p) {
                     if (pending.remove(p.id(), p)) {
                         personEvents.settled(p.id());
-                        p.answer().complete(new RequestPermissionResponse(new PermissionCancelled()));
+                        p.answer().complete(cancelled());
                     }
                 }
             });
@@ -192,6 +185,7 @@ public class PermissionDesk {
             UUID.randomUUID().toString(),
             conversation.claimId(),
             conversation.claimNumber(),
+            conversation.assignedAdjuster(),
             sessionId,
             WRITE,
             title,
@@ -228,17 +222,13 @@ public class PermissionDesk {
         ) {
             return refused(sessionId, String.valueOf(request.toolCall().title()), APPROVAL, null, rejectOnce);
         }
-        try {
-            conversation.beforeApproval().run();
-        } catch (RuntimeException e) {
-            LOG.warn("Could not record the allowed draft in {} before the approval request", sessionId, e);
-        }
         BigDecimal amount = new BigDecimal(approval.amount());
         String requiredRole = amount.compareTo(properties.adjusterLimit()) > 0 ? SUPERVISOR : ADJUSTER;
         Pending asked = new Pending(
             UUID.randomUUID().toString(),
             conversation.claimId(),
             conversation.claimNumber(),
+            conversation.assignedAdjuster(),
             sessionId,
             APPROVAL,
             "Approve $" + "%,.0f".formatted(amount) + " for " + conversation.claimNumber() + "?",
@@ -257,25 +247,23 @@ public class PermissionDesk {
     private RequestPermissionResponse await(Pending asked) {
         pending.put(asked.id(), asked);
         events.permission(asked.sessionId(), permission(asked, asked.title(), asked.content(), "pending", null));
-        Optional<Claim> claim = tx.read(() -> claimRepository.findOneWithEagerRelationships(asked.claimId()));
-        claim.ifPresent(c ->
-            personEvents.needsYou(needsYou(asked.asked()), actor -> claimAccess.canSee(c, actor) && asked.asked().roleAllows(actor))
-        );
+        personEvents.needsYou(needsYou(asked.asked()), actor -> mayAnswer(asked, actor));
         try {
             return asked.answer().get(properties.permissionTimeout().toMillis(), TimeUnit.MILLISECONDS);
-        } catch (TimeoutException | ExecutionException e) {
+        } catch (TimeoutException e) {
             synchronized (asked) {
-                if (!asked.answer().isDone()) {
-                    pending.remove(asked.id(), asked);
+                if (pending.remove(asked.id(), asked)) {
                     events.permission(asked.sessionId(), permission(asked, asked.title(), null, "expired", null));
                     personEvents.settled(asked.id());
-                    return new RequestPermissionResponse(new PermissionCancelled());
+                    return cancelled();
                 }
             }
-            return asked.answer().join();
+            return answeredJustNow(asked);
+        } catch (ExecutionException e) {
+            return cancelled();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return new RequestPermissionResponse(new PermissionCancelled());
+            return cancelled();
         } finally {
             if (pending.remove(asked.id(), asked)) {
                 personEvents.settled(asked.id());
@@ -283,16 +271,40 @@ public class PermissionDesk {
         }
     }
 
+    /** Answered as the wait ended: its answer reaches the agent once the decision is committed. */
+    private static RequestPermissionResponse answeredJustNow(Pending asked) {
+        try {
+            return asked.answer().get(1, TimeUnit.MINUTES);
+        } catch (TimeoutException | ExecutionException e) {
+            return cancelled();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return cancelled();
+        }
+    }
+
+    private static RequestPermissionResponse cancelled() {
+        return new RequestPermissionResponse(new PermissionCancelled());
+    }
+
+    /** Whether the actor may answer the request: they may see its claim and hold the role it needs. */
+    private static boolean mayAnswer(Pending request, Actor actor) {
+        return ClaimAccess.canSee(request.assignedAdjuster(), actor) && request.asked().roleAllows(actor);
+    }
+
     /**
      * One person's answer to one pending request of the claim's conversation. The caller has already checked that the
      * person may see the claim. For an approval the person must hold the required role, and an "approve" is recorded
-     * through {@link ClaimDecisionService#approve} under their own login before the agent hears it; if either check
-     * refuses, the request stays pending. The answer goes back to the agent with its sender in {@code _meta}.
+     * through {@link ClaimDecisionService#approve} under their own login; if either check refuses, the request stays
+     * pending. An allowed draft write adds the draft the person allowed to the claim's timeline: a note, not an
+     * approval. These are the answer's database writes, made in the caller's transaction.
      *
+     * @return what to tell everyone once the caller's transaction has committed: the conversation and the people see
+     *     the answer (and the note it recorded), and the agent hears it, with its sender in {@code _meta}
      * @throws ForbiddenException if the person may not answer this approval, or the service refuses their authority
      * @throws IllegalArgumentException if the service refuses the amount or the claim's state
      */
-    void answer(Long claimId, String requestId, boolean allow, Actor actor) {
+    Runnable answer(Long claimId, String requestId, boolean allow, Actor actor) {
         Pending request = pending.get(requestId);
         if (request == null || !request.claimId().equals(claimId)) {
             throw new StaleAnswerException();
@@ -304,50 +316,74 @@ public class PermissionDesk {
             if (pending.get(requestId) != request) {
                 throw new StaleAnswerException();
             }
+            ClaimNote recorded = null;
             if (allow && APPROVAL.equals(request.kind())) {
-                decisions.approve(claimId, request.amount(), actor);
-                showRecordedDecision(request, actor);
+                recorded = decisions.approve(claimId, request.amount(), actor).note();
+            } else if (allow && WRITE.equals(request.kind())) {
+                recorded = recordDraft(request, actor);
             }
             pending.remove(requestId, request);
-            if (allow && WRITE.equals(request.kind())) {
-                allowed.put(request.sessionId(), new AllowedDraft(request.content(), actor.login()));
-            }
-            events.permission(request.sessionId(), permission(request, null, null, allow ? "allowed" : "rejected", actor.login()));
-            personEvents.settled(requestId);
-            request.answer().complete(answer(allow ? request.allowOnce() : request.rejectOnce(), actor));
+            ChatEvents.Note note = recorded == null
+                ? null
+                : new ChatEvents.Note(recorded.getId(), recorded.getKind().name(), recorded.getAuthor());
+            return () -> {
+                if (note != null && APPROVAL.equals(request.kind())) {
+                    events.note(request.sessionId(), note);
+                }
+                events.permission(request.sessionId(), permission(request, null, null, allow ? "allowed" : "rejected", actor.login()));
+                if (note != null && WRITE.equals(request.kind())) {
+                    events.note(request.sessionId(), note);
+                }
+                personEvents.settled(requestId);
+                request.answer().complete(answer(allow ? request.allowOnce() : request.rejectOnce(), actor));
+            };
         }
     }
 
-    /** The pending requests, oldest first. Read only: it decides nothing and answers nothing. */
-    public List<Asked> pending() {
-        return pending.values().stream().map(Pending::asked).sorted(Comparator.comparing(Asked::at)).toList();
+    /** Adds the decision draft the person allowed to the claim's timeline, as the agent's summary. */
+    private ClaimNote recordDraft(Pending request, Actor actor) {
+        return claimNoteRepository.add(
+            new ClaimNote()
+                .claim(claimRepository.getReference(request.claimId()))
+                .kind(NoteKind.AGENT_SUMMARY)
+                .author("agent, write allowed by " + actor.login())
+                .body(request.content())
+                .createdAt(Instant.now())
+        );
     }
 
     /** The pending requests this person may answer: they may see the claim and hold the role it needs. */
     public List<PersonEvents.NeedsYou> needsYou(Actor actor) {
-        return pending()
+        return pending
+            .values()
             .stream()
-            .filter(asked -> asked.roleAllows(actor))
-            .filter(asked -> claimAccess.canSee(asked.claimId(), actor))
+            .filter(request -> mayAnswer(request, actor))
+            .map(Pending::asked)
+            .sorted(Comparator.comparing(Asked::at))
             .map(PermissionDesk::needsYou)
             .toList();
     }
 
-    /** The draft write allowed in this conversation since the last call, if any. */
-    Optional<AllowedDraft> takeAllowedDraft(String sessionId) {
-        return Optional.ofNullable(allowed.remove(sessionId));
-    }
-
-    /** Shows in the conversation the decision note the service has just recorded, before the agent hears the answer. */
-    private void showRecordedDecision(Pending request, Actor actor) {
-        decisions
-            .timeline(request.claimId(), actor)
+    /** The pending requests on the claims this person may see, oldest first, and whether they may answer each. */
+    List<WaitingList.Waiting> waiting(Actor actor) {
+        return pending
+            .values()
             .stream()
-            .filter(note -> note.getKind() == NoteKind.DECISION)
-            .reduce((first, second) -> second)
-            .ifPresent(note ->
-                events.note(request.sessionId(), new ChatEvents.Note(note.getId(), note.getKind().name(), note.getAuthor()))
-            );
+            .filter(request -> ClaimAccess.canSee(request.assignedAdjuster(), actor))
+            .sorted(Comparator.comparing(Pending::at))
+            .map(request -> {
+                Asked asked = request.asked();
+                return new WaitingList.Waiting(
+                    asked.claimId(),
+                    asked.claimNumber(),
+                    asked.requestId(),
+                    asked.kind(),
+                    asked.amount(),
+                    asked.requiredRole(),
+                    asked.roleAllows(actor)
+                );
+            })
+            .toList();
     }
 
     /** Refused by the server before anyone is asked: the agent gets "reject", from nobody. */
@@ -437,7 +473,7 @@ public class PermissionDesk {
 
     private static RequestPermissionResponse answer(@Nullable String optionId, @Nullable Actor actor) {
         if (optionId == null) {
-            return new RequestPermissionResponse(new PermissionCancelled());
+            return cancelled();
         }
         return new RequestPermissionResponse(new PermissionSelected(optionId), actor == null ? null : ClaimsMeta.from(actor));
     }

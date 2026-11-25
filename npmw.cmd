@@ -7,7 +7,7 @@ set NPMW_DIR=%~dp0
 set NODE_EXE=^"^"
 set NODE_PATH=%NPMW_DIR%target\node\
 set NPM_EXE=^"%NPMW_DIR%target\node\npm.cmd^"
-set INSTALL_NPM_COMMAND=^"%NPMW_DIR%mvnw.cmd^" -Pwebapp frontend:install-node-and-npm@install-node-and-npm
+set INSTALL_NPM_COMMAND=^"%NPMW_DIR%mvnw.cmd^" frontend:install-node-and-npm@install-node-and-npm
 
 if not exist %NPM_EXE% (
   call %INSTALL_NPM_COMMAND%

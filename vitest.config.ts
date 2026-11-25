@@ -11,10 +11,6 @@ export default mergeConfig(
       globals: true,
       environment: 'happy-dom',
       setupFiles: [fileURLToPath(new URL('./src/main/webapp/app/setup-tests.ts', import.meta.url))],
-      reporters: ['default', 'vitest-sonar-reporter'],
-      outputFile: {
-        'vitest-sonar-reporter': fileURLToPath(new URL('./target/test-results/TESTS-results-vitest.xml', import.meta.url)),
-      },
       coverage: {
         provider: 'v8',
         statements: 85,

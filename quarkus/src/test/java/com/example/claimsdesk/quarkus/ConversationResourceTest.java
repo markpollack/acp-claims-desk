@@ -61,7 +61,7 @@ class ConversationResourceTest {
         assertThat(refused.body()).isEqualTo("Not your claim");
         assertThat(send(request(doug, "api/claims/1")).statusCode()).isEqualTo(403);
         assertThat(send(HttpRequest.newBuilder(root.resolve("api/claims/1"))).statusCode()).isEqualTo(401);
-        assertThat(send(request(token("admin"), "api/claims")).statusCode()).isEqualTo(403);
+        assertThat(send(request(token("user"), "api/claims")).statusCode()).isEqualTo(403);
     }
 
     @Test
@@ -79,7 +79,7 @@ class ConversationResourceTest {
     }
 
     private String token(String login) throws Exception {
-        String password = login.equals("admin") ? "admin" : "password";
+        String password = login.equals("user") ? "user" : "password";
         var answer = send(
             HttpRequest.newBuilder(root.resolve("api/authenticate"))
                 .header("Content-Type", "application/json")

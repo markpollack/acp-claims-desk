@@ -1,6 +1,5 @@
 package com.example.claimsdesk.micronaut;
 
-import com.example.claimsdesk.core.error.BadRequestException;
 import com.example.claimsdesk.core.error.ForbiddenException;
 import com.example.claimsdesk.core.error.NotFoundException;
 import io.micronaut.http.HttpRequest;
@@ -15,6 +14,7 @@ import java.beans.Introspector;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
 /**
@@ -28,39 +28,14 @@ class Problems {
     static final String PROBLEM = "application/problem+json";
     private static final String TYPE = "https://www.jhipster.tech/problem/";
 
-    /** An entity the request names that is not there: 404, as Spring answers an empty {@code Optional}. */
-    static class Missing extends RuntimeException {}
-
     @Error(global = true, exception = NotFoundException.class)
     HttpResponse<Map<String, Object>> notFound(HttpRequest<?> request, NotFoundException e) {
         return problem(request, HttpStatus.NOT_FOUND, null, e.getMessage(), Map.of());
     }
 
-    @Error(global = true, exception = Missing.class)
-    HttpResponse<Map<String, Object>> missing(HttpRequest<?> request) {
-        return problem(request, HttpStatus.NOT_FOUND, "Not Found", "404 NOT_FOUND", Map.of());
-    }
-
     @Error(global = true, exception = ForbiddenException.class)
     HttpResponse<Map<String, Object>> forbidden(HttpRequest<?> request, ForbiddenException e) {
         return problem(request, HttpStatus.FORBIDDEN, "Forbidden", e.getMessage(), Map.of());
-    }
-
-    /** Spring's {@code BadRequestAlertException}, its {@code detail} included. */
-    @Error(global = true, exception = BadRequestException.class)
-    HttpResponse<Map<String, Object>> badRequest(HttpRequest<?> request, BadRequestException e) {
-        String detail =
-            "400 BAD_REQUEST, ProblemDetailWithCause[type='" +
-            TYPE +
-            "problem-with-message', title='Bad Request', status=400, detail='null', instance='null', properties='{message=error." +
-            e.errorKey() +
-            ", params=" +
-            e.entityName() +
-            "}']";
-        var extra = new LinkedHashMap<String, Object>();
-        extra.put("message", "error." + e.errorKey());
-        extra.put("params", e.entityName());
-        return problem(request, HttpStatus.BAD_REQUEST, "Bad Request", detail, extra);
     }
 
     @Error(global = true, exception = SignIn.BadCredentials.class)
@@ -79,11 +54,12 @@ class Problems {
         var extra = new LinkedHashMap<String, Object>();
         extra.put("message", "error.validation");
         extra.put("fieldErrors", fieldErrors);
+        String detail = fieldErrors.stream().map(f -> f.get("field") + ": " + f.get("message")).collect(Collectors.joining(", "));
         return problem(
             request,
             HttpStatus.BAD_REQUEST,
             "Method argument not valid",
-            "Validation failed: " + e.getMessage(),
+            detail,
             TYPE + "constraint-violation",
             extra
         );
