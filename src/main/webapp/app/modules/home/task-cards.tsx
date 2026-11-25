@@ -2,7 +2,15 @@ import React from 'react';
 import { Link } from 'react-router';
 
 import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import { faClipboardCheck, faFileLines, faMagnifyingGlass, faPen, faShieldHalved, faUsers } from '@fortawesome/free-solid-svg-icons';
+import {
+  faClipboardCheck,
+  faFileLines,
+  faMagnifyingGlass,
+  faPen,
+  faShieldHalved,
+  faSquareCheck,
+  faUsers,
+} from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 
 import { IClaim } from 'app/shared/model/claim.model';
@@ -61,8 +69,15 @@ export const adjusterTasks = (claims: readonly IClaim[]): ITask[] => {
   ];
 };
 
-/** A supervisor's common tasks. Approvals arrive in a later step. */
-export const supervisorTasks = (): ITask[] => [
+/** A supervisor's common tasks; approvals open the claim waiting for one, when there is one. */
+export const supervisorTasks = (approvalClaimId?: number): ITask[] => [
+  {
+    title: 'Approvals',
+    line: "Decisions above an adjuster's limit, in the conversation that asked.",
+    icon: faSquareCheck,
+    tint: 'amber',
+    to: approvalClaimId === undefined ? '/claim' : `/claim/${approvalClaimId}`,
+  },
   {
     title: "Your team's claims",
     line: 'Who has what, and where each one stands.',

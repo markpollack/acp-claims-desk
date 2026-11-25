@@ -462,3 +462,138 @@ button.cd-tool {
   font-size: 1.375rem;
   font-weight: 700;
 }
+
+// Steps 8 and 9: people-only messages, the docked approval request, its outcome, the bell and "Waiting for you".
+
+.cd-pill-small {
+  font-size: 0.72rem;
+}
+
+.cd-mention {
+  color: $cd-blue-dark;
+  background: $cd-blue-tint;
+  border-radius: 5px;
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+// The @agent toggle in the input box: on, the agent answers; off, the message is for the people only.
+.cd-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #d5d9e0;
+  background: #fff;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 0.84rem;
+  color: $cd-ink;
+  cursor: pointer;
+  &.on {
+    border-color: $cd-blue;
+    background: $cd-blue-tint;
+    color: $cd-blue-dark;
+    font-weight: 600;
+  }
+  &:focus-visible {
+    outline: 2px solid $cd-blue;
+    outline-offset: 2px;
+  }
+}
+
+// The agent's approval request, docked above the input box while it waits.
+.cd-dock {
+  border: 1px solid $cd-amber-line;
+  background: $cd-amber-bg;
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  &.mine {
+    border: 2px solid #e9b44c;
+    padding: 16px 18px;
+    gap: 10px;
+  }
+}
+
+.cd-dock-icon {
+  color: $cd-amber-ink;
+}
+
+.cd-dock-title {
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+// A person's answer to the approval, as the claims service recorded it.
+.cd-decided {
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  &.ok {
+    border: 1px solid #b9dfc8;
+    background: #f2faf5;
+  }
+  &.no {
+    border: 1px solid #f1c4c4;
+    background: #fdf5f5;
+  }
+}
+
+// The bell in the navbar: how many requests this person may answer.
+.jh-navbar .navbar-nav .nav-link.cd-bell,
+.cd-bell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  color: #fff;
+  &:hover {
+    background: #22325a;
+    color: #fff;
+  }
+}
+
+.cd-bell-count {
+  position: absolute;
+  top: 4px;
+  right: 3px;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: #f5a524;
+  color: $cd-navy;
+  font-size: 0.72rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+}
+
+// "Waiting for you" on the home page: one card per request this person may answer.
+.cd-home-needs {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.cd-needs-card {
+  padding: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+  .cd-needs-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    font-size: 1.25rem;
+  }
+}

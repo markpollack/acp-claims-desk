@@ -5,7 +5,19 @@ import axios from 'axios';
 export interface IWaitingClaim {
   claimId: number;
   claimNumber: string;
+  /** A write to the claim folder, or an approval of an amount (step 9). Absent: a write. */
+  kind?: 'write' | 'approval';
+  amount?: string | number | null;
+  requiredRole?: 'supervisor' | 'adjuster' | null;
+  /** This person may answer it. */
+  needsMe?: boolean;
 }
+
+/** The entry a claim waits on, an approval before a write. */
+export const waitingFor = (waiting: readonly IWaitingClaim[], claimId?: number): IWaitingClaim | undefined => {
+  const mine = waiting.filter(w => w.claimId === claimId);
+  return mine.find(w => w.kind === 'approval') ?? mine[0];
+};
 
 export const getWaitingClaims = async () => (await axios.get<IWaitingClaim[]>(`api/claims/waiting?cacheBuster=${Date.now()}`)).data;
 

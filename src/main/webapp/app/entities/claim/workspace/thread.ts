@@ -10,6 +10,12 @@ export interface PermissionRequest {
   content: string | null;
   status: 'pending' | 'allowed' | 'rejected' | 'expired' | 'refused';
   by: string | null;
+  /** A write to the claim folder, or an approval of an amount (step 9). Absent on older events: a write. */
+  kind?: 'write' | 'approval';
+  /** The amount to approve, as the server sent it ("37500"); approvals only. */
+  amount?: string | null;
+  /** The role that may answer: a supervisor above the adjuster's limit, else an adjuster. Null: anyone here. */
+  requiredRole?: 'supervisor' | 'adjuster' | null;
   /** When it was asked, and when it was settled: the server's times. */
   at?: string;
   settledAt?: string;
@@ -37,8 +43,21 @@ export type Segment =
 
 /** One item of the conversation's thread. */
 export type ThreadItem =
-  | { type: 'said'; key: string; at: string; login: string; text: string }
-  | { type: 'agent'; key: string; at: string; segments: Segment[]; done: boolean; failure: string | null }
+  | { type: 'said'; key: string; at: string; login: string; text: string; toAgent: boolean }
+  | {
+      type: 'agent';
+      key: string;
+      at: string;
+      segments: Segment[];
+      done: boolean;
+      failure: string | null;
+      /** The agent's turn is waiting for a person to answer its approval request. */
+      waiting?: boolean;
+    }
+  /** The agent asked for an approval: a line at the time it asked. Its request settles in place. */
+  | { type: 'approval'; key: string; at: string; request: PermissionRequest; askedIn: string | null }
+  /** A person answered the approval: a card at the time it was recorded. */
+  | { type: 'decided'; key: string; at: string; request: PermissionRequest }
   | { type: 'note'; key: string; at: string; note: IClaimNote }
   | { type: 'presence'; key: string; at: string; login: string; joined: boolean };
 
@@ -53,6 +72,8 @@ export interface Thread {
   busy: boolean;
   /** Who has the conversation open now, as the server last said. */
   here: Person[];
+  /** The agent is waiting for an approval it asked for. */
+  awaitingApproval: boolean;
 }
 
 type Agent = Extract<ThreadItem, { type: 'agent' }>;
@@ -67,16 +88,22 @@ const withTool = (calls: ToolCall[], event: any): ToolCall[] => {
   );
 };
 
+/** An approval request, rather than a write to the claim folder. */
+export const isApproval = (request: { kind?: string }) => request.kind === 'approval';
+
 /**
  * Builds the conversation's one thread from the stream's events and the claim's timeline notes, in time order. A
- * person's message starts the agent's answer; its text, tool calls and permission requests join that answer in the
- * order they arrived. Notes appear at their own time, so the decision draft follows the answer that wrote it. Every
+ * person's message to the agent starts the agent's answer; its text, tool calls and write requests join that answer in
+ * the order they arrived. A message to the people only starts nothing. An approval request is its own line at the time
+ * it was asked; when a person answers it, a card follows at the time it was recorded, and what the agent says next is
+ * a new answer after it. Notes appear at their own time, so the decision draft follows the answer that wrote it. Every
  * time is the server's.
  */
 export const buildThread = (events: StreamEvent[], notes: IClaimNote[] = []): Thread => {
   const items: ThreadItem[] = [];
   let here: Person[] = [];
   let agent: Agent | null = null;
+  let asker: string | null = null;
   const answer = (at: string): Agent => {
     if (agent) return agent;
     const started: Agent = { type: 'agent', key: `agent-${items.length}`, at, segments: [], done: false, failure: null };
@@ -91,11 +118,16 @@ export const buildThread = (events: StreamEvent[], notes: IClaimNote[] = []): Th
   events.forEach((e, i) => {
     const at: string = e.data?.at ?? '';
     switch (e.event) {
-      case 'said':
-        finish();
-        items.push({ type: 'said', key: `said-${i}`, at, login: e.data.login, text: e.data.text });
-        answer(at);
+      case 'said': {
+        const toAgent = e.data.toAgent !== false;
+        if (toAgent) finish();
+        items.push({ type: 'said', key: `said-${i}`, at, login: e.data.login, text: e.data.text, toAgent });
+        if (toAgent) {
+          asker = e.data.login;
+          answer(at);
+        }
         break;
+      }
       case 'message': {
         const segments = answer(at).segments;
         const last = segments.at(-1);
@@ -115,7 +147,21 @@ export const buildThread = (events: StreamEvent[], notes: IClaimNote[] = []): Th
       }
       case 'permission': {
         const request = e.data as PermissionRequest;
-        if (request.status === 'pending' || request.status === 'refused') {
+        const asked = items.find(
+          (item): item is Extract<ThreadItem, { type: 'approval' }> => item.type === 'approval' && item.request.id === request.id,
+        );
+        if (isApproval(request) && (request.status === 'pending' || request.status === 'refused')) {
+          items.push({ type: 'approval', key: `approval-${i}`, at, request: { ...request }, askedIn: asker });
+          if (request.status === 'pending' && agent) agent.waiting = true;
+        } else if (asked && request.id) {
+          asked.request = applyPermission([asked.request], request)[0];
+          if (agent) agent.waiting = false;
+          if (request.status === 'allowed' || request.status === 'rejected') {
+            items.push({ type: 'decided', key: `decided-${i}`, at, request: asked.request });
+            // What the agent says after the answer follows the card, as a new answer.
+            finish();
+          }
+        } else if (request.status === 'pending' || request.status === 'refused') {
           answer(at).segments.push({ type: 'permission', request });
         } else {
           items.forEach(item => {
@@ -149,11 +195,18 @@ export const buildThread = (events: StreamEvent[], notes: IClaimNote[] = []): Th
     }
   });
   const busy = items.some(item => item.type === 'agent' && !item.done);
+  const awaitingApproval = items.some(item => item.type === 'approval' && item.request.status === 'pending');
   notes.forEach(note => items.push({ type: 'note', key: `note-${note.id}`, at: String(note.createdAt ?? ''), note }));
   const time = (item: ThreadItem) => (item.at ? dayjs(item.at).valueOf() : 0);
   const sorted = items.map((item, index) => ({ item, index })).sort((a, b) => time(a.item) - time(b.item) || a.index - b.index);
-  return { items: sorted.map(s => s.item), busy, here };
+  return { items: sorted.map(s => s.item), busy, here, awaitingApproval };
 };
+
+/** The approval requests still waiting for a person, with whose turn asked for them. */
+export const pendingApprovals = (thread: Thread): Extract<ThreadItem, { type: 'approval' }>[] =>
+  thread.items.filter(
+    (item): item is Extract<ThreadItem, { type: 'approval' }> => item.type === 'approval' && item.request.status === 'pending',
+  );
 
 /** The permission requests still waiting for a person. */
 export const pendingRequests = (thread: Thread): PermissionRequest[] =>

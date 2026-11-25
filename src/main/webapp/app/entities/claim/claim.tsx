@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect } from 'react';
 import { Button } from 'react-bootstrap';
 import { Link } from 'react-router';
 
@@ -25,7 +25,6 @@ export const Claim = () => {
   const supervisor = isSupervisor(account);
   const onTheDesk = supervisor || isAdjuster(account);
   const { waiting, refresh } = useWaitingClaims(onTheDesk);
-  const waitingIds = useMemo(() => new Set(waiting.map(w => w.claimId)), [waiting]);
 
   useEffect(() => {
     dispatch(getEntities({}));
@@ -55,7 +54,7 @@ export const Claim = () => {
         )}
       </div>
       {claimList?.length > 0 ? (
-        <ClaimsTable claims={claimList} waitingIds={waitingIds} viewerLogin={account?.login} team={supervisor} manage={supervisor} />
+        <ClaimsTable claims={claimList} waiting={waiting} viewerLogin={account?.login} team={supervisor} manage={supervisor} />
       ) : (
         !loading && <div className="alert alert-info">{supervisor ? 'Your team has no claims.' : 'No claims are assigned to you.'}</div>
       )}

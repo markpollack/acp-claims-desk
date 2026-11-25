@@ -2,11 +2,12 @@ import React, { useState } from 'react';
 import { Alert, Button } from 'react-bootstrap';
 import ReactMarkdown from 'react-markdown';
 
+import { faCheck } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 
 import { type IClaimNote } from 'app/shared/model/claim-note.model';
 
-import { clock, initial } from './claim-words';
+import { clock, initial, money } from './claim-words';
 import { type PermissionRequest, type Segment, type ThreadItem, type ToolCall, describeTools, toolNames } from './thread';
 
 /** How the thread names people: their first name when the page knows it, and their role on the claim. */
@@ -14,7 +15,74 @@ export interface Names {
   name: (login: string) => string;
   supervisor: (login: string) => boolean;
   me: string;
+  /** The supervisors on the claim, when the page knows them, so a request for one can say who was told. */
+  supervisors?: string[];
 }
+
+/** "a supervisor", "an adjuster": who may answer an approval request. */
+export const roleWords = (role?: string | null): string => {
+  if (role === 'supervisor') return 'a supervisor';
+  if (role === 'adjuster') return 'an adjuster';
+  return 'a person';
+};
+
+/** "Approve $37,500 for CLM-2026-0005?", from the amount and the claim, or the server's title. */
+export const approvalQuestion = (request: PermissionRequest, claimNumber?: string): string =>
+  request.amount && claimNumber ? `Approve ${money(request.amount)} for ${claimNumber}?` : (request.title ?? 'Approve the amount?');
+
+/** The approval line: what the agent asked, of whom, and when. The request itself is docked above the input box. */
+export const ApprovalAsked = ({ request, at }: { request: PermissionRequest; at: string }) => {
+  let what = `The agent asked ${roleWords(request.requiredRole)} to approve ${money(request.amount)}`;
+  if (request.status === 'expired') what += ' · nobody answered in time';
+  if (request.status === 'refused') what = `The agent asked to approve ${money(request.amount)}; the server refused the request`;
+  return (
+    <div className="cd-event" role="status" data-cy="approvalAsked">
+      {what} · {clock(at)}
+    </div>
+  );
+};
+
+/**
+ * A person's answer to the approval, as the claims service recorded it. The service checked the person's role and the
+ * amount before it recorded anything; the agent heard the outcome afterwards.
+ */
+export const ApprovalDecided = ({ request, names, claimNumber }: { request: PermissionRequest; names: Names; claimNumber?: string }) => {
+  const who = names.name(request.by ?? '');
+  const when = request.settledAt ? ` · ${clock(request.settledAt)}` : '';
+  if (request.status === 'allowed') {
+    return (
+      <div className="cd-decided ok" role="status" data-cy="approvalDecided">
+        <div className="d-flex flex-wrap align-items-center gap-2">
+          <FontAwesomeIcon icon={faCheck} className="text-success" aria-hidden="true" />
+          <span className="fw-bold flex-grow-1">
+            Approved {money(request.amount)}
+            {claimNumber ? ` for ${claimNumber}` : ''}
+          </span>
+          <span className="cd-pill ok">
+            {who}
+            {when}
+          </span>
+        </div>
+        <div className="small">
+          Recorded by the claims service under {who}&apos;s login, after it checked the role and that the amount is within the payable
+          maximum. The agent was told afterwards.
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="cd-decided no" role="status" data-cy="approvalDecided">
+      <div className="d-flex flex-wrap align-items-center gap-2">
+        <span className="fw-bold flex-grow-1">Declined for now</span>
+        <span className="cd-pill no">
+          {who}
+          {when}
+        </span>
+      </div>
+      <div className="small">Nothing was recorded; the claim stays in review. Say why in the conversation.</div>
+    </div>
+  );
+};
 
 const AgentAvatar = () => (
   <span className="cd-avatar agent" aria-hidden="true">
@@ -200,10 +268,12 @@ export const ThreadItemView = ({
   item,
   names,
   onAnswer,
+  claimNumber,
 }: {
   item: ThreadItem;
   names: Names;
   onAnswer: (request: PermissionRequest, allow: boolean) => void;
+  claimNumber?: string;
 }) => {
   switch (item.type) {
     case 'said': {
@@ -217,8 +287,17 @@ export const ThreadItemView = ({
             <div className="cd-who">
               <b>{name}</b>
               <span className="cd-muted small">{clock(item.at)}</span>
+              {!item.toAgent && (
+                <span className="cd-pill none cd-pill-small" data-cy="toPeople">
+                  To people only
+                </span>
+              )}
             </div>
-            <div className="cd-message-body cd-plain">{item.text}</div>
+            <div className="cd-message-body cd-plain">
+              {item.toAgent && <span className="cd-mention">@agent</span>}
+              {item.toAgent && ' '}
+              {item.text}
+            </div>
           </div>
         </div>
       );
@@ -237,12 +316,13 @@ export const ThreadItemView = ({
             {item.segments.map((segment, i) => (
               <SegmentView key={i} segment={segment} names={names} onAnswer={onAnswer} />
             ))}
-            {!item.done && (
+            {!item.done && !item.waiting && (
               <div className="cd-muted" aria-label="The agent is answering" data-cy="agentWorking">
                 …
               </div>
             )}
             {item.done && empty && !item.failure && <div className="cd-muted small">No answer.</div>}
+            {!item.done && item.waiting && empty && <div className="cd-muted small">Waiting for the approval.</div>}
             {item.failure && (
               <Alert variant="danger" className="py-2 mb-0 small">
                 The agent could not finish: {item.failure}. Send the message again.
@@ -254,6 +334,10 @@ export const ThreadItemView = ({
     }
     case 'note':
       return <NoteView note={item.note} />;
+    case 'approval':
+      return <ApprovalAsked request={item.request} at={item.at} />;
+    case 'decided':
+      return <ApprovalDecided request={item.request} names={names} claimNumber={claimNumber} />;
     case 'presence':
       return (
         <div className="cd-event" data-cy="presence">

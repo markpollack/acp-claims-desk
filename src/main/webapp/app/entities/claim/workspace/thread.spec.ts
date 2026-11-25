@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { type PermissionRequest, applyPermission, buildThread, describeTools, pendingRequests, toolNames } from './thread';
+import {
+  type PermissionRequest,
+  applyPermission,
+  buildThread,
+  describeTools,
+  pendingApprovals,
+  pendingRequests,
+  toolNames,
+} from './thread';
 
 const ev = (event: string, at: string, data: object = {}) => ({ event, data: { at: `2026-11-24T09:${at}Z`, ...data } });
 
@@ -109,6 +117,63 @@ describe('buildThread', () => {
       { type: 'presence', login: 'alice', joined: false },
     ]);
     expect(thread.here).toEqual([{ login: 'bob', role: 'adjuster' }]);
+  });
+
+  it('shows a message to the people only without starting an answer, and keeps an answer under way going', () => {
+    const quiet = buildThread([ev('said', '55:00', { login: 'bob', text: 'Alice, the estimate is in.', toAgent: false })]);
+    expect(quiet.busy).toBe(false);
+    expect(quiet.items).toMatchObject([{ type: 'said', toAgent: false }]);
+
+    const during = buildThread([
+      ev('said', '41:00', { login: 'bob', text: 'Is this covered?' }),
+      ev('message', '41:01', { text: 'Yes, ' }),
+      ev('said', '41:02', { login: 'alice', text: 'Looks right to me.', toAgent: false }),
+      ev('message', '41:03', { text: 'under 2.2.' }),
+      ev('done', '41:04'),
+    ]);
+    expect(during.items.map(i => i.type)).toEqual(['said', 'agent', 'said']);
+    const agent = during.items[1];
+    expect(agent.type === 'agent' && agent.segments).toEqual([{ type: 'text', text: 'Yes, under 2.2.' }]);
+    expect(during.items[0]).toMatchObject({ toAgent: true });
+  });
+
+  it('lines up an approval at the time it was asked, docks it while pending, then a card when it is recorded', () => {
+    const asked = [
+      ev('said', '52:00', { login: 'bob', text: 'Draft the decision.', toAgent: true }),
+      ev('message', '52:30', { text: 'Drafted.' }),
+      ev('permission', '53:00', {
+        id: 'a1',
+        title: 'Approve $37,500 for CLM-2026-0005?',
+        content: null,
+        status: 'pending',
+        by: null,
+        kind: 'approval',
+        amount: '37500',
+        requiredRole: 'supervisor',
+      }),
+      ev('said', '55:00', { login: 'bob', text: 'Alice, over to you.', toAgent: false }),
+    ];
+    const pending = buildThread(asked);
+    expect(pending.items.map(i => i.type)).toEqual(['said', 'agent', 'approval', 'said']);
+    expect(pending.awaitingApproval).toBe(true);
+    expect(pending.items[1]).toMatchObject({ type: 'agent', done: false, waiting: true });
+    expect(pendingApprovals(pending)).toMatchObject([{ askedIn: 'bob', request: { id: 'a1', requiredRole: 'supervisor' } }]);
+    expect(pendingRequests(pending)).toEqual([]);
+
+    const decided = buildThread([
+      ...asked,
+      ev('permission', '59:00', { id: 'a1', title: null, content: null, status: 'allowed', by: 'alice' }),
+      ev('message', '59:01', { text: 'Alice approved $37,500.' }),
+      ev('done', '59:02'),
+    ]);
+    expect(decided.items.map(i => i.type)).toEqual(['said', 'agent', 'approval', 'said', 'decided', 'agent']);
+    expect(pendingApprovals(decided)).toEqual([]);
+    expect(decided.awaitingApproval).toBe(false);
+    expect(decided.busy).toBe(false);
+    expect(decided.items[4]).toMatchObject({
+      type: 'decided',
+      request: { id: 'a1', status: 'allowed', by: 'alice', amount: '37500', settledAt: '2026-11-24T09:59:00Z' },
+    });
   });
 
   it('ends the answer with the failure the server reported', () => {
