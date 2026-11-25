@@ -163,6 +163,7 @@ describe('Header', () => {
       requestId: 'a1',
       title: 'Approve',
       amount: '7500',
+      kind: 'approval',
     });
     const bell = page.getByLabelText('1 request needs you');
     expect(bell.getAttribute('href')).toBe('/claim/5');

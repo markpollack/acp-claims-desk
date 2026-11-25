@@ -36,8 +36,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @RequestMapping("/api/claims/{claimId}/conversation")
 public class ClaimChatResource {
 
-    /** A message; {@code toAgent} false for the people only (no agent turn). Absent, it is for the agent. */
-    public record NewMessage(@NotBlank @Size(max = 4000) String text, Boolean toAgent) {}
+    /** A message. It goes to the agent if its text mentions {@code @agent}; otherwise to the people only. */
+    public record NewMessage(@NotBlank @Size(max = 4000) String text) {}
 
     public record Answer(@NotNull Boolean allow) {}
 
@@ -60,7 +60,7 @@ public class ClaimChatResource {
 
     @PostMapping("/messages")
     public ResponseEntity<Void> send(@PathVariable Long claimId, @Valid @RequestBody NewMessage message, Authentication authentication) {
-        chatService.send(claimId, Actors.of(authentication), message.text(), !Boolean.FALSE.equals(message.toAgent()));
+        chatService.send(claimId, Actors.of(authentication), message.text());
         return ResponseEntity.accepted().build();
     }
 

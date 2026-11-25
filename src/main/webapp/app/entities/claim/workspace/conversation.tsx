@@ -10,7 +10,7 @@ import { type StreamEvent, openEventStream } from 'app/shared/util/event-stream'
 import { ApprovalDock } from './approval-dock';
 import { andList } from './claim-words';
 import { type StartingPoint, startingPoints } from './starting-points';
-import { type Person, type PermissionRequest, buildThread, isApproval, pendingApprovals } from './thread';
+import { type Person, type PermissionRequest, buildThread, isApproval, mentionsAgent, pendingApprovals, withMention } from './thread';
 import { type Names, ThreadItemView } from './thread-view';
 
 type Status = 'opening' | 'open' | 'lost' | 'failed';
@@ -82,8 +82,6 @@ export const Conversation = ({
   const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [queued, setQueued] = useState<Queued[]>([]);
-  /** The person's own choice of `@agent`; until they make one, it is on when nobody else is here. */
-  const [agentChoice, setAgentChoice] = useState<boolean | null>(null);
   const streamRef = useRef<AbortController | null>(null);
   const threadRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -99,8 +97,8 @@ export const Conversation = ({
   const waiting = queued.filter(q => mine(q.text) <= q.before);
   const empty = !thread.items.some(i => i.type === 'said') && waiting.length === 0;
   const docked = pendingApprovals(thread);
-  const others = thread.here.filter(p => p.login !== names.me);
-  const toAgent = agentChoice ?? others.length === 0;
+  // The mention decides, as on the server: with "@agent" in the text the agent answers; without, it is for the people.
+  const toAgent = mentionsAgent(text);
 
   const hereKey = thread.here.map(p => `${p.login}:${p.role}`).join(',');
   useEffect(() => {
@@ -177,8 +175,8 @@ export const Conversation = ({
     try {
       if (status !== 'open') await connect();
       const before = mine(message);
-      await axios.post(`${base}/messages`, { text: message, toAgent });
-      setQueued(prev => [...prev, { text: message, toAgent, before }]);
+      await axios.post(`${base}/messages`, { text: message });
+      setQueued(prev => [...prev, { text: message, toAgent: mentionsAgent(message), before }]);
       setText('');
       atBottomRef.current = true;
     } catch (e) {
@@ -225,21 +223,15 @@ export const Conversation = ({
   };
 
   const start = (point: StartingPoint) => {
-    setText(point.message);
-    setAgentChoice(true);
+    setText(withMention(point.message));
     inputRef.current?.focus();
   };
 
   const present = thread.here.map(p => names.name(p.login));
   const who = present.length ? `${andList(present)}, with the agent` : 'With the agent';
-  const othersNames = andList(others.map(p => names.name(p.login)));
-
   let hint: string;
   if (!toAgent) {
-    hint =
-      present.length > 1
-        ? `To ${andList(present)} only. The agent reads it on its next turn.`
-        : 'To the people here only. The agent reads it on its next turn.';
+    hint = 'No @agent: this goes to the people on this claim; the agent reads it on its next turn.';
   } else if (thread.awaitingApproval) {
     hint = 'The agent is waiting for an approval. Your message sends after it, and everyone here sees the answer.';
   } else if (thread.busy) {
@@ -247,9 +239,13 @@ export const Conversation = ({
   } else {
     hint = 'The agent answers this, and everyone here sees it.';
   }
-  let placeholder = 'Ask the agent about this claim';
-  if (!toAgent)
-    placeholder = othersNames ? `Write to ${othersNames}, or turn on @agent to ask the agent` : 'Write to the people on this claim';
+  const placeholder = 'Start with @agent to ask the agent';
+
+  /** The `@agent` chip: puts the mention at the start of the message. */
+  const mention = () => {
+    setText(withMention(text));
+    inputRef.current?.focus();
+  };
 
   return (
     <section className="cd-card cd-conversation" aria-label="Conversation" data-cy="claimChat">
@@ -342,9 +338,8 @@ export const Conversation = ({
             <button
               type="button"
               className={`cd-chip ${toAgent ? 'on' : ''}`}
-              aria-pressed={toAgent}
-              onClick={() => setAgentChoice(!toAgent)}
-              title={toAgent ? 'The agent answers this message' : 'This message is for the people only'}
+              onClick={mention}
+              title="Ask the agent: puts @agent at the start of the message"
               data-cy="agentToggle"
             >
               @agent

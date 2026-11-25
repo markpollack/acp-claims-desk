@@ -88,6 +88,22 @@ const withTool = (calls: ToolCall[], event: any): ToolCall[] => {
   );
 };
 
+/** The `@agent` mention, as a word, in any case: the server's rule for a message to the agent. */
+const MENTION = /(^|[^\w@])@agent\b/i;
+
+/** The mention decides: a message goes to the agent if and only if its text mentions `@agent`. */
+export const mentionsAgent = (text: string): boolean => MENTION.test(text);
+
+/** The text with "@agent " put at its start, unless it already mentions the agent. */
+export const withMention = (text: string): string => (mentionsAgent(text) ? text : `@agent ${text.replace(/^\s+/, '')}`);
+
+/** A message's text in parts, the `@agent` mentions apart, so they can be shown highlighted. */
+export const mentionParts = (text: string): { text: string; mention: boolean }[] =>
+  text
+    .split(/((?<![\w@])@agent\b)/i)
+    .filter(part => part !== '')
+    .map(part => ({ text: part, mention: /^@agent$/i.test(part) }));
+
 /** An approval request, rather than a write to the claim folder. */
 export const isApproval = (request: { kind?: string }) => request.kind === 'approval';
 
@@ -196,7 +212,11 @@ export const buildThread = (events: StreamEvent[], notes: IClaimNote[] = []): Th
   });
   const busy = items.some(item => item.type === 'agent' && !item.done);
   const awaitingApproval = items.some(item => item.type === 'approval' && item.request.status === 'pending');
-  notes.forEach(note => items.push({ type: 'note', key: `note-${note.id}`, at: String(note.createdAt ?? ''), note }));
+  // An approval answered in the conversation shows as its card; its decision note would say the same thing twice.
+  const approvedHere = items.some(item => item.type === 'decided' && item.request.status === 'allowed');
+  notes
+    .filter(note => !(approvedHere && note.kind === 'DECISION'))
+    .forEach(note => items.push({ type: 'note', key: `note-${note.id}`, at: String(note.createdAt ?? ''), note }));
   const time = (item: ThreadItem) => (item.at ? dayjs(item.at).valueOf() : 0);
   const sorted = items.map((item, index) => ({ item, index })).sort((a, b) => time(a.item) - time(b.item) || a.index - b.index);
   return { items: sorted.map(s => s.item), busy, here, awaitingApproval };

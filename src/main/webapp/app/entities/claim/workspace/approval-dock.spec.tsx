@@ -94,6 +94,7 @@ describe('the docked approval request', () => {
     expect(mayAnswer(request, 'supervisor')).toBe(true);
     expect(mayAnswer(request, 'adjuster')).toBe(false);
     expect(mayAnswer({ ...request, requiredRole: null }, 'adjuster')).toBe(true);
+    expect(mayAnswer({ ...request, requiredRole: 'adjuster' }, 'supervisor')).toBe(true);
   });
 });
 

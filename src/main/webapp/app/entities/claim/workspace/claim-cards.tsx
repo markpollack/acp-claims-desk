@@ -33,9 +33,19 @@ export interface PersonOnClaim {
 
 /**
  * The claim's amounts, all from the server: claimed, the deductible (clause 4.1), the peril's limit (clause 5.1), the
- * payable maximum the claims service computes, and the amount approved. Never a number from the agent.
+ * payable maximum the claims service computes, and the amount approved, with who approved it (the decision note's
+ * author). Never a number from the agent.
  */
-export const AmountsCard = ({ particulars, supervisor }: { particulars: Particulars | null; supervisor: boolean }) => {
+export const AmountsCard = ({
+  particulars,
+  supervisor,
+  approvedBy,
+}: {
+  particulars: Particulars | null;
+  supervisor: boolean;
+  /** Who recorded the approval, as the page names them. */
+  approvedBy?: string | null;
+}) => {
   const a = particulars?.amounts;
   return (
     <section className="cd-card cd-side-card" aria-label="Amounts" data-cy="claimAmounts">
@@ -64,7 +74,14 @@ export const AmountsCard = ({ particulars, supervisor }: { particulars: Particul
           </div>
           <div className="cd-amount-row">
             <span>Approved</span>
-            {a.approved == null ? <b className="cd-muted">Not yet</b> : <b>{money(a.approved)}</b>}
+            {a.approved == null ? (
+              <b className="cd-muted">Not yet</b>
+            ) : (
+              <b data-cy="amountApproved">
+                {money(a.approved)}
+                {approvedBy ? ` by ${approvedBy}` : ''}
+              </b>
+            )}
           </div>
           <div className="cd-note-box cd-muted">
             {a.perilLimit == null

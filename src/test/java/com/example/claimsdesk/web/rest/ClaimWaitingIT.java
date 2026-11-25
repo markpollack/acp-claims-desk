@@ -157,7 +157,7 @@ class ClaimWaitingIT {
             post(chat(claim, "/messages"))
                 .with(person)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"text\":\"" + message + "\"}")
+                .content("{\"text\":\"@agent " + message + "\"}")
         ).andExpect(status().isAccepted());
     }
 

@@ -33,6 +33,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -44,9 +45,11 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * Chat with the agent about a claim: one conversation per claim, shared by everyone who may see the claim (its
  * adjuster, and a supervisor who joins). It talks to the agent through the in-process ACP client.
  *
- * <p>Messages for the agent queue, one turn at a time, and each prompt carries its own sender in {@code _meta}, taken
- * from the server's authenticated principal. A message for the people only starts no turn: everyone sees it, and the
- * agent is given it, as context, at the start of its next turn. When a person has allowed the decision draft, the
+ * <p>The mention decides: a message goes to the agent if and only if its text mentions {@code @agent}, whether one
+ * person or several are in the conversation. Messages for the agent queue, one turn at a time, and each prompt carries
+ * its own sender in {@code _meta}, taken from the server's authenticated principal. Any other message is for the
+ * people only and starts no turn: everyone sees it, and the agent is given it, as context, at the start of its next
+ * turn. When a person has allowed the decision draft, the
  * draft joins the claim's timeline before the agent asks for its approval, or at the end of the turn: a note, not an
  * approval.
  */
@@ -54,6 +57,11 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 public class ChatService {
 
     private static final Logger LOG = LoggerFactory.getLogger(ChatService.class);
+
+    /** The {@code @agent} mention, as a word, in any case. */
+    private static final Pattern MENTION = Pattern.compile("(?i)(?<![\\w@])@agent\\b");
+    /** A mention that opens the message, with what separates it from the rest, which the agent is not sent. */
+    private static final Pattern LEADING_MENTION = Pattern.compile("(?i)^\\s*@agent\\b[\\s,:]*");
 
     /**
      * An open conversation: its record, its ACP session and directory, its queue of turns, and what people said to each
@@ -130,11 +138,17 @@ public class ChatService {
         return events.subscribe(current(claimId, actor).sessionId(), actor);
     }
 
+    /** Whether a message is for the agent: its text mentions {@code @agent}. */
+    public static boolean toAgent(String text) {
+        return MENTION.matcher(text).find();
+    }
+
     /**
-     * A message from the actor. For the agent, it queues a turn, and the answer arrives on the conversation's stream.
-     * For the people only, it is shown at once and kept for the agent's next turn.
+     * A message from the actor. If it mentions {@code @agent}, it queues a turn, and the answer arrives on the
+     * conversation's stream. Otherwise it is for the people only: shown at once and kept for the agent's next turn.
      */
-    public void send(Long claimId, Actor actor, String text, boolean toAgent) {
+    public void send(Long claimId, Actor actor, String text) {
+        boolean toAgent = toAgent(text);
         OpenConversation conversation = current(claimId, actor);
         String sessionId = conversation.sessionId();
         if (!toAgent) {
@@ -146,7 +160,8 @@ public class ChatService {
         }
         conversation.turns().execute(() -> {
             events.said(sessionId, actor.login(), text, true);
-            var request = new PromptRequest(sessionId, prompt(conversation, text), ClaimsMeta.from(actor));
+            String forAgent = LEADING_MENTION.matcher(text).replaceFirst("");
+            var request = new PromptRequest(sessionId, prompt(conversation, forAgent.isBlank() ? text : forAgent), ClaimsMeta.from(actor));
             try {
                 events.done(sessionId, agent.getObject().prompt(request).stopReason().value());
             } catch (RuntimeException e) {

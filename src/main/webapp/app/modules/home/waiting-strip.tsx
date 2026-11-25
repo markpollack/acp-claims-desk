@@ -44,7 +44,7 @@ export const WaitingStrip = ({ waiting, claims }: IWaitingStripProps) => {
         const about = claim ? [claim.policy?.policyHolder?.name, perilWords(claim.peril)].filter(Boolean).join(' · ') : '';
         const { title, line } = asks(w);
         return (
-          <div key={`${w.claimId}-${w.kind ?? 'write'}-${i}`} className="cd-card cd-waiting cd-waiting-card" data-cy="homeWaiting">
+          <div key={w.requestId ?? `${w.claimId}-${i}`} className="cd-card cd-waiting cd-waiting-card" data-cy="homeWaiting">
             <span className="cd-icon-tile cd-tint-amber">
               <FontAwesomeIcon icon={faClock} aria-hidden="true" />
             </span>

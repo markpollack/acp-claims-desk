@@ -38,28 +38,28 @@ describe('Conversation', () => {
 
     fireEvent.click(page.getByText('Was it reported in time?'));
     const input = page.getByLabelText('Message') as HTMLTextAreaElement;
-    expect(input.value).toBe('Was it reported in time? Loss 29 Aug, reported 15 Oct: 47 days. Clause 6.1 asks for 30.');
+    expect(input.value).toBe('@agent Was it reported in time? Loss 29 Aug, reported 15 Oct: 47 days. Clause 6.1 asks for 30.');
     expect(axios.post).not.toHaveBeenCalledWith('api/claims/3/conversation/messages', expect.anything());
   });
 
   it('sends on Enter, keeps Shift+Enter for a new line, and says a message sent mid-answer waits its turn', async () => {
     const page = renderConversation();
     await waitFor(() => expect(page.getByText('Where would you like to start on this claim?')).toBeTruthy());
-    emit('said', { login: 'bob', text: 'Is this covered?' });
+    emit('said', { login: 'bob', text: '@agent Is this covered?', toAgent: true });
+    const input = page.getByLabelText('Message');
+    fireEvent.change(input, { target: { value: '@agent And the deductible?' } });
     expect(page.getByText('The agent is answering. Your message sends after the current answer.')).toBeTruthy();
 
-    const input = page.getByLabelText('Message');
-    fireEvent.change(input, { target: { value: 'And the deductible?' } });
     fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
     expect(axios.post).not.toHaveBeenCalledWith('api/claims/3/conversation/messages', expect.anything());
     fireEvent.keyDown(input, { key: 'Enter' });
     await waitFor(() =>
-      expect(axios.post).toHaveBeenCalledWith('api/claims/3/conversation/messages', { text: 'And the deductible?', toAgent: true }),
+      expect(axios.post).toHaveBeenCalledWith('api/claims/3/conversation/messages', { text: '@agent And the deductible?' }),
     );
     await waitFor(() => expect(page.getByText('Sends after the current answer')).toBeTruthy());
 
     emit('done', { stopReason: 'end_turn' });
-    emit('said', { login: 'bob', text: 'And the deductible?' });
+    emit('said', { login: 'bob', text: '@agent And the deductible?', toAgent: true });
     expect(page.queryByText('Sends after the current answer')).toBeNull();
   });
 
@@ -77,37 +77,32 @@ describe('Conversation', () => {
     await waitFor(() => expect(openEventStream).toHaveBeenCalledTimes(2));
   });
 
-  it('sends to the people only once someone else is here, says who sees it, and shows the message without an answer', async () => {
+  it('sends to the people when the text has no @agent, whoever is here, and to the agent when it has', async () => {
     const page = renderConversation();
     await waitFor(() => expect(openEventStream).toHaveBeenCalled());
-    emit('joined', {
-      login: 'alice',
-      here: [
-        { login: 'bob', role: 'adjuster' },
-        { login: 'alice', role: 'supervisor' },
-      ],
-    });
-    const toggle = page.getByText('@agent');
-    expect(toggle.getAttribute('aria-pressed')).toBe('false');
-    expect(page.getByText('To Bob and Alice only. The agent reads it on its next turn.')).toBeTruthy();
-    expect((page.getByLabelText('Message') as HTMLTextAreaElement).placeholder).toBe('Write to Alice, or turn on @agent to ask the agent');
+    const input = page.getByLabelText('Message') as HTMLTextAreaElement;
+    expect(input.placeholder).toBe('Start with @agent to ask the agent');
 
-    fireEvent.change(page.getByLabelText('Message'), { target: { value: 'The estimate is in the evidence.' } });
+    fireEvent.change(input, { target: { value: 'The estimate is in the evidence.' } });
+    expect(page.getByText('No @agent: this goes to the people on this claim; the agent reads it on its next turn.')).toBeTruthy();
     fireEvent.click(page.getByText('Send'));
     await waitFor(() =>
-      expect(axios.post).toHaveBeenCalledWith('api/claims/3/conversation/messages', {
-        text: 'The estimate is in the evidence.',
-        toAgent: false,
-      }),
+      expect(axios.post).toHaveBeenCalledWith('api/claims/3/conversation/messages', { text: 'The estimate is in the evidence.' }),
     );
     emit('said', { login: 'bob', text: 'The estimate is in the evidence.', toAgent: false });
     expect(page.getByText('To people only')).toBeTruthy();
-    expect(page.queryByTestId('agentWorking')).toBeNull();
     expect(page.container.querySelector('[data-cy="agentWorking"]')).toBeNull();
 
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.change(input, { target: { value: 'Is this covered?' } });
+    fireEvent.click(page.getByText('@agent'));
+    expect(input.value).toBe('@agent Is this covered?');
     expect(page.getByText('The agent answers this, and everyone here sees it.')).toBeTruthy();
+    fireEvent.click(page.getByText('@agent'));
+    expect(input.value).toBe('@agent Is this covered?');
+
+    emit('said', { login: 'bob', text: '@agent Is this covered?', toAgent: true });
+    const mentions = [...page.container.querySelectorAll('[data-cy="mention"]')].map(m => m.textContent);
+    expect(mentions).toEqual(['@agent']);
   });
 
   const approval = {
@@ -177,8 +172,9 @@ describe('Conversation', () => {
   it('docks the approval for the adjuster as needing a supervisor, with nothing to answer', async () => {
     const page = renderConversation({ claim: fire, myRole: 'adjuster', names: { ...names, supervisors: ['alice'] } });
     await waitFor(() => expect(openEventStream).toHaveBeenCalled());
-    emit('said', { login: 'bob', text: 'Draft the decision.', at: '2026-11-24T09:52:00' });
+    emit('said', { login: 'bob', text: '@agent Draft the decision.', toAgent: true, at: '2026-11-24T09:52:00' });
     emit('permission', approval);
+    fireEvent.change(page.getByLabelText('Message'), { target: { value: '@agent Anything else?' } });
     expect(page.getByText('Needs a supervisor')).toBeTruthy();
     expect(page.getByText("Asked by the agent in Bob's turn, 09:53. Only a supervisor can answer; Alice has been told.")).toBeTruthy();
     expect(page.queryByText('Approve $37,500')).toBeNull();

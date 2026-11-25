@@ -2,7 +2,7 @@ import { type PayloadAction, createSlice } from '@reduxjs/toolkit';
 
 import { type StreamEvent } from 'app/shared/util/event-stream';
 
-/** A request this person may answer, from their own event stream (GET /api/me/events, `needs-you`). */
+/** An approval this person may answer, from their own event stream (GET /api/me/events, `needs-you`). */
 export interface NeedsYou {
   at: string;
   claimId: number;
@@ -10,15 +10,20 @@ export interface NeedsYou {
   requestId: string;
   title: string | null;
   amount: string | null;
+  /** The stream tells of draft writes too; the bell and the home page keep only approvals. */
+  kind?: 'write' | 'approval';
 }
 
 export interface NeedsYouState {
   items: NeedsYou[];
 }
 
-/** Applies one event of the person's stream: a request they may answer joins the list; a settled one leaves it. */
+/**
+ * Applies one event of the person's stream: an approval they may answer joins the list; a settled one leaves it. A
+ * draft write is answered in the conversation that asked, so it does not join.
+ */
 export const applyMeEvent = (items: readonly NeedsYou[], event: StreamEvent): NeedsYou[] => {
-  if (event.event === 'needs-you' && event.data?.requestId) {
+  if (event.event === 'needs-you' && event.data?.requestId && event.data.kind === 'approval') {
     return [...items.filter(i => i.requestId !== event.data.requestId), event.data as NeedsYou];
   }
   if (event.event === 'settled' && event.data?.requestId) {

@@ -75,6 +75,13 @@ export const ClaimDetail = () => {
     };
   }, [me, particulars, here]);
 
+  // Who approved: the author of the claim's latest decision note, which the claims service wrote under their login.
+  const decision = notes
+    .filter(n => n.kind === 'DECISION' && n.author)
+    .sort((a, b) => String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')))
+    .at(-1);
+  const approvedBy = decision?.author ? names.name(decision.author) : null;
+
   if (!claim || String(claim.id) !== id) {
     return loading ? <div className="cd-muted p-4">Loading the claim…</div> : <Alert variant="warning">This claim is not available.</Alert>;
   }
@@ -119,7 +126,7 @@ export const ClaimDetail = () => {
       </header>
       <Row className="g-4">
         <Col lg={4} className="d-flex flex-column gap-3">
-          <AmountsCard particulars={particulars} supervisor={supervisor} />
+          <AmountsCard particulars={particulars} supervisor={supervisor} approvedBy={approvedBy} />
           <RecordApproval claimId={claim.id!} onDecided={onDecided} />
           <WhatHappenedCard claim={claim} />
           <EvidenceCard particulars={particulars} />

@@ -10,6 +10,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -64,6 +66,16 @@ public class PersonEvents {
     void settled(String requestId) {
         Settled settled = new Settled(Instant.now(), requestId);
         streams.keySet().forEach(emitter -> send(emitter, "settled", settled));
+    }
+
+    /**
+     * Ends every person's stream as the application starts to close, before the web server's graceful shutdown, which
+     * would otherwise wait for these open streams until its own timeout.
+     */
+    @EventListener(ContextClosedEvent.class)
+    void stop() {
+        streams.keySet().forEach(SseEmitter::complete);
+        streams.clear();
     }
 
     private static void send(SseEmitter emitter, String event, Object data) {

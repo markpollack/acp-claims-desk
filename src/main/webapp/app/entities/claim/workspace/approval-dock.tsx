@@ -7,9 +7,12 @@ import { andList, clock, money } from './claim-words';
 import { type PermissionRequest } from './thread';
 import { type Names, approvalQuestion, roleWords } from './thread-view';
 
-/** Whether this person holds the role the request is addressed to. The server checks it again when they answer. */
+/**
+ * Whether this person holds the role the request is addressed to, as the server decides it: a supervisor answers an
+ * adjuster's approval too. The server checks it again when they answer.
+ */
 export const mayAnswer = (request: PermissionRequest, myRole: string | null | undefined): boolean =>
-  !request.requiredRole || request.requiredRole === myRole;
+  !request.requiredRole || request.requiredRole === myRole || (request.requiredRole === 'adjuster' && myRole === 'supervisor');
 
 /** "the agent in Bob's turn": whose message the agent was answering when it asked. */
 const turnWords = (askedIn: string | null, names: Names): string => (askedIn ? `the agent in ${names.name(askedIn)}'s turn` : 'the agent');

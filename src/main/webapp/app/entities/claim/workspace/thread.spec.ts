@@ -5,12 +5,34 @@ import {
   applyPermission,
   buildThread,
   describeTools,
+  mentionParts,
+  mentionsAgent,
   pendingApprovals,
   pendingRequests,
   toolNames,
+  withMention,
 } from './thread';
 
 const ev = (event: string, at: string, data: object = {}) => ({ event, data: { at: `2026-11-24T09:${at}Z`, ...data } });
+
+describe('the @agent mention', () => {
+  it('decides who a message is for, as a word in any case, wherever it is', () => {
+    expect(mentionsAgent('@agent Draft the decision.')).toBe(true);
+    expect(mentionsAgent('Alice, can you ask @Agent too?')).toBe(true);
+    expect(mentionsAgent('Alice, the estimate is in.')).toBe(false);
+    expect(mentionsAgent('mail me at bob@agentworks.example')).toBe(false);
+    expect(mentionsAgent('@agents')).toBe(false);
+  });
+
+  it('is put at the start once, and shown apart from the text', () => {
+    expect(withMention('Is this covered?')).toBe('@agent Is this covered?');
+    expect(withMention('@agent Is this covered?')).toBe('@agent Is this covered?');
+    expect(mentionParts('@agent Draft it')).toEqual([
+      { text: '@agent', mention: true },
+      { text: ' Draft it', mention: false },
+    ]);
+  });
+});
 
 describe('applyPermission', () => {
   const pending: PermissionRequest = { id: 'r1', title: 'Write decision-draft.md', content: 'Draft', status: 'pending', by: null };
@@ -174,6 +196,14 @@ describe('buildThread', () => {
       type: 'decided',
       request: { id: 'a1', status: 'allowed', by: 'alice', amount: '37500', settledAt: '2026-11-24T09:59:00Z' },
     });
+    const decision = { id: 9, kind: 'DECISION', author: 'alice', body: 'Approved: $37500 payable.', createdAt: '2026-11-24T09:58:59Z' };
+    const draft = { id: 8, kind: 'AGENT_SUMMARY', author: 'agent', body: 'Draft', createdAt: '2026-11-24T09:52:40Z' };
+    const withNotes = buildThread([...asked, ev('permission', '59:00', { id: 'a1', status: 'allowed', by: 'alice' })], [
+      draft,
+      decision,
+    ] as any);
+    expect(withNotes.items.filter(i => i.type === 'note').map(i => i.type === 'note' && i.note.id)).toEqual([8]);
+    expect(buildThread(asked, [decision] as any).items.some(i => i.type === 'note')).toBe(true);
   });
 
   it('ends the answer with the failure the server reported', () => {

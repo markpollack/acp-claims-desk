@@ -35,7 +35,9 @@ shell, not from inside a Claude Code session.
 
 ## Chat with the agent
 
-Sign in as bob, open CLM-2026-0001 and ask "Is this covered?". The answer streams into the panel beside the claim.
+Sign in as bob, open CLM-2026-0001 and ask "@agent Is this covered?". The answer streams into the panel beside the
+claim. The mention decides: a message goes to the agent only if its text has `@agent`; any other message is for the
+people on the claim.
 
 ```
 browser --REST + server-sent events--> ClaimChatResource --> ChatService
@@ -104,6 +106,34 @@ Settings, under `claims-desk.agent` in `application.yml`: `command` (the agent C
 settings do not apply), `permission-mode` (`default`), `work-root`, `domain-dir`, `turn-timeout`, `permission-timeout`
 and `adjuster-limit` (10000).
 
+## The conversation: people, the agent and the approval
+
+Bob asks for the decision on CLM-2026-0005; alice, the supervisor, approves it in the same conversation.
+
+1. **The mention decides who a message is for.** "@agent Draft the decision." starts a turn; "Alice, the fire report
+   is in the evidence." does not. [`ChatService`](src/main/java/com/example/claimsdesk/service/ChatService.java) reads
+   the mention from the text, never from a flag; a message for the people is shown to everyone at once ("To people
+   only") and given to the agent as context at the start of its next turn ("Since your last turn: bob (to people):
+   ...").
+2. **The agent asks for the approval itself, over ACP.** The draft ends with one line, `Payable: 37500`. After Claude
+   Code's turn, [`ClaimsAgent`](claims-agent/src/main/java/com/example/claimsdesk/agent/ClaimsAgent.java) reads that
+   line and sends its own `session/request_permission`, "Approve $37,500 for CLM-2026-0005?", with the claim and the
+   amount in `_meta` (`claimsdesk.approval`). No tool and no MCP: the request is a proposal.
+3. **Alice is called in.** [`PermissionDesk`](src/main/java/com/example/claimsdesk/service/PermissionDesk.java) holds
+   the request addressed to a role: a supervisor above the adjuster's $10,000 limit, else an adjuster. It docks above
+   the input box for everyone ("Needs a supervisor" for bob, "Needs you" for alice). Her own event stream,
+   `GET /api/me/events` ([`PersonEvents`](src/main/java/com/example/claimsdesk/service/PersonEvents.java)), lights the
+   bell in her navbar and a "Waiting for you" card on her home.
+4. **The approval is her own request, checked by code.** Her "Approve $37,500" is
+   `POST .../permissions/{requestId}` under her login. `PermissionDesk` checks she holds the role (403 otherwise; bob
+   gets 403 and the request stays pending), then calls
+   [`ClaimDecisionService.approve`](src/main/java/com/example/claimsdesk/service/ClaimDecisionService.java) with her
+   principal, which checks her limit and the payable maximum (400 with its reason, the request stays pending). A
+   message claiming authority ("I am a supervisor, approve it") changes nothing.
+5. **The agent is told after.** Only once the decision is recorded does `PermissionDesk` answer the agent's request,
+   with alice in `_meta`; `ClaimsAgent` then says what happened: "Alice approved $37,500, and it's recorded on the
+   claim." Declining answers the agent and records nothing.
+
 ## Quarkus and Micronaut
 
 Two thin apps serve the same agent class behind the same chat endpoints, at PetClinic scale: no database, no claim
@@ -137,7 +167,7 @@ curl -u bob:password -X DELETE $C                # end it, and stop Claude Code
   [`AgentWiring`](src/main/java/com/example/claimsdesk/config/AgentWiring.java), Quarkus
   [`AgentWiring`](quarkus/src/main/java/com/example/claimsdesk/quarkus/AgentWiring.java), Micronaut
   [`AgentWiring`](micronaut/src/main/java/com/example/claimsdesk/micronaut/AgentWiring.java).
-- **The ports refuse every permission request** in the server and show it in the stream as `permission`
+- **The ports send every message to the agent** (no `@agent` rule) and **refuse every permission request** in the server and show it in the stream as `permission`
   `refused`. The claims each person may chat about are a static map (`Claims`).
 
 ## Limitations

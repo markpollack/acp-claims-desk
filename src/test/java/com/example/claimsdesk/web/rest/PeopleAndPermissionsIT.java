@@ -387,14 +387,24 @@ class PeopleAndPermissionsIT {
 
         sendToPeople(fire, bob(), "Alice, can you look at the smoke estimate?");
         waitFor(stream, "\"toAgent\":false");
+        // The typed text decides, not a flag the client sends.
+        mvc.perform(
+            post(chat(fire, "/messages"))
+                .with(alice())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"text\":\"Bob, I will look now.\",\"toAgent\":true}")
+        ).andExpect(status().isAccepted());
+        waitFor(stream, "\"text\":\"Bob, I will look now.\",\"toAgent\":false");
         Thread.sleep(500);
         assertThat(stream.getResponse().getContentAsString()).doesNotContain("Sender:").doesNotContain("event:done");
 
         send(fire, alice(), "Is this covered?");
         String events = waitFor(stream, "event:done");
         assertThat(events)
-            .contains("\"text\":\"Is this covered?\",\"toAgent\":true")
-            .contains("Since your last turn: bob (to people): Alice, can you look at the smoke estimate? Is this covered?");
+            .contains("\"text\":\"@agent Is this covered?\",\"toAgent\":true")
+            .contains(
+                "Since your last turn: bob (to people): Alice, can you look at the smoke estimate? alice (to people): Bob, I will look now. Is this covered?"
+            );
 
         send(fire, bob(), "And the deductible?");
         events = waitFor(stream, "Prompt: From bob [ROLE_ADJUSTER, ROLE_USER]: And the deductible?");
@@ -407,8 +417,9 @@ class PeopleAndPermissionsIT {
     void bobsAnswerToTheSupervisorsApprovalIsRefusedAndTheRequestStaysPending() throws Exception {
         MvcResult stream = approvalAsked("37500");
         String id = approvalRequest(stream.getResponse().getContentAsString());
-        assertThat(stream.getResponse().getContentAsString())
-            .contains("\"kind\":\"approval\",\"amount\":\"37500\",\"requiredRole\":\"supervisor\"");
+        assertThat(stream.getResponse().getContentAsString()).contains(
+            "\"kind\":\"approval\",\"amount\":\"37500\",\"requiredRole\":\"supervisor\""
+        );
 
         mvc.perform(answer(fire, id, bob(), true)).andExpect(status().isForbidden());
         mvc.perform(answer(fire, id, bob(), false)).andExpect(status().isForbidden());
@@ -420,8 +431,9 @@ class PeopleAndPermissionsIT {
             .andExpect(jsonPath("$[0].amount").value("37500"))
             .andExpect(jsonPath("$[0].requiredRole").value("supervisor"))
             .andExpect(jsonPath("$[0].needsMe").value(false));
-        mvc.perform(get("/api/claims/waiting").with(alice()))
-            .andExpect(jsonPath("$[?(@.requestId == '" + id + "')].needsMe").value(org.hamcrest.Matchers.contains(true)));
+        mvc.perform(get("/api/claims/waiting").with(alice())).andExpect(
+            jsonPath("$[?(@.requestId == '" + id + "')].needsMe").value(org.hamcrest.Matchers.contains(true))
+        );
     }
 
     @Test
@@ -474,9 +486,11 @@ class PeopleAndPermissionsIT {
 
         mvc.perform(answer(fire, id, alice(), true))
             .andExpect(status().isBadRequest())
-            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(
-                org.hamcrest.Matchers.containsString("more than the policy pays")
-            ));
+            .andExpect(
+                org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(
+                    org.hamcrest.Matchers.containsString("more than the policy pays")
+                )
+            );
         mvc.perform(get("/api/claims/" + fire.getId()).with(alice())).andExpect(jsonPath("$.status").value("IN_REVIEW"));
         mvc.perform(get("/api/claims/waiting").with(alice())).andExpect(jsonPath("$[0].requestId").value(id));
 
@@ -512,7 +526,9 @@ class PeopleAndPermissionsIT {
             .perform(get("/api/me/events").with(alice()).accept(MediaType.TEXT_EVENT_STREAM))
             .andExpect(request().asyncStarted())
             .andReturn();
-        assertThat(waitFor(later, "\"requestId\":\"" + id + "\"")).as("replayed on connect").contains("event:needs-you");
+        assertThat(waitFor(later, "\"requestId\":\"" + id + "\""))
+            .as("replayed on connect")
+            .contains("event:needs-you");
         assertThat(dougs.getResponse().getContentAsString()).doesNotContain("needs-you");
 
         mvc.perform(answer(fire, id, alice(), true)).andExpect(status().isNoContent());
@@ -551,12 +567,9 @@ class PeopleAndPermissionsIT {
     }
 
     private void sendToPeople(Claim claim, RequestPostProcessor person, String message) throws Exception {
-        mvc.perform(
-            post(chat(claim, "/messages"))
-                .with(person)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"text\":\"" + message + "\",\"toAgent\":false}")
-        ).andExpect(status().isAccepted());
+        mvc.perform(post(chat(claim, "/messages")).with(person).contentType(MediaType.APPLICATION_JSON).content(text(message))).andExpect(
+            status().isAccepted()
+        );
     }
 
     private static String particulars(Claim claim) {
@@ -571,9 +584,12 @@ class PeopleAndPermissionsIT {
     }
 
     private void send(Claim claim, RequestPostProcessor person, String message) throws Exception {
-        mvc.perform(post(chat(claim, "/messages")).with(person).contentType(MediaType.APPLICATION_JSON).content(text(message))).andExpect(
-            status().isAccepted()
-        );
+        mvc.perform(
+            post(chat(claim, "/messages"))
+                .with(person)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(text("@agent " + message))
+        ).andExpect(status().isAccepted());
     }
 
     private static org.springframework.test.web.servlet.RequestBuilder approve(Claim claim, String amount, RequestPostProcessor person) {

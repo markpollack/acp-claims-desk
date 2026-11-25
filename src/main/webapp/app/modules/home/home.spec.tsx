@@ -93,7 +93,15 @@ describe('Home', () => {
       store.dispatch(
         meEvent({
           event: 'needs-you',
-          data: { at: '2026-11-24T09:53:00', claimId: 5, claimNumber: 'CLM-2026-0005', requestId: 'a1', title: 'Approve', amount: '37500' },
+          data: {
+            at: '2026-11-24T09:53:00',
+            claimId: 5,
+            claimNumber: 'CLM-2026-0005',
+            requestId: 'a1',
+            title: 'Approve',
+            amount: '37500',
+            kind: 'approval',
+          },
         }),
       );
     });

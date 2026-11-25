@@ -5,6 +5,8 @@ import axios from 'axios';
 export interface IWaitingClaim {
   claimId: number;
   claimNumber: string;
+  /** The request, one entry per request. */
+  requestId?: string;
   /** A write to the claim folder, or an approval of an amount (step 9). Absent: a write. */
   kind?: 'write' | 'approval';
   amount?: string | number | null;

@@ -8,7 +8,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { type IClaimNote } from 'app/shared/model/claim-note.model';
 
 import { clock, initial, money } from './claim-words';
-import { type PermissionRequest, type Segment, type ThreadItem, type ToolCall, describeTools, toolNames } from './thread';
+import { type PermissionRequest, type Segment, type ThreadItem, type ToolCall, describeTools, mentionParts, toolNames } from './thread';
 
 /** How the thread names people: their first name when the page knows it, and their role on the claim. */
 export interface Names {
@@ -294,9 +294,15 @@ export const ThreadItemView = ({
               )}
             </div>
             <div className="cd-message-body cd-plain">
-              {item.toAgent && <span className="cd-mention">@agent</span>}
-              {item.toAgent && ' '}
-              {item.text}
+              {mentionParts(item.text).map((part, i) =>
+                part.mention ? (
+                  <span key={i} className="cd-mention" data-cy="mention">
+                    {part.text}
+                  </span>
+                ) : (
+                  <React.Fragment key={i}>{part.text}</React.Fragment>
+                ),
+              )}
             </div>
           </div>
         </div>

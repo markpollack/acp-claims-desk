@@ -4,7 +4,15 @@ import reducer, { applyMeEvent, meEvent, resetNeedsYou } from './needs-you';
 
 const needs = (requestId: string, claimId = 5) => ({
   event: 'needs-you',
-  data: { at: '2026-11-24T09:53:00Z', claimId, claimNumber: `CLM-2026-000${claimId}`, requestId, title: 'Approve', amount: '37500' },
+  data: {
+    at: '2026-11-24T09:53:00Z',
+    claimId,
+    claimNumber: `CLM-2026-000${claimId}`,
+    requestId,
+    title: 'Approve',
+    amount: '37500',
+    kind: 'approval',
+  },
 });
 
 describe('needs you', () => {
@@ -15,6 +23,12 @@ describe('needs you', () => {
     expect(two.map(n => n.requestId)).toEqual(['a1', 'a2']);
     expect(applyMeEvent(two, { event: 'settled', data: { at: 'T', requestId: 'a1' } }).map(n => n.requestId)).toEqual(['a2']);
     expect(applyMeEvent(two, { event: 'ping', data: {} })).toEqual(two);
+  });
+
+  it('keeps approvals only: a draft write is answered in the conversation that asked', () => {
+    const write = { event: 'needs-you', data: { ...needs('w1').data, kind: 'write', amount: null, title: 'Write the decision draft' } };
+    expect(applyMeEvent([], write)).toEqual([]);
+    expect(applyMeEvent([], needs('a1')).map(n => n.kind)).toEqual(['approval']);
   });
 
   it('keeps them in the store, and a reconnect starts again from the replay', () => {
