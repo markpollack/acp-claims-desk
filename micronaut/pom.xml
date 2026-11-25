@@ -4,8 +4,9 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <!-- The claims desk's agent in a thin Micronaut app: the same ClaimsAgent, chat contract and claim files as the
-         Spring Boot app, with Micronaut's own security, configuration and HTTP server. -->
+    <!-- The claims desk on Micronaut: the same app as the Spring Boot one. The shared core (claims-core) and agent
+         (claims-agent) are compiled in; this module adds Micronaut's adapters only: Hibernate JPA and its
+         transactions, PostgreSQL and Liquibase, JWT security, the HTTP endpoints and server-sent events, and the built client. -->
     <groupId>com.example</groupId>
     <artifactId>claimsdesk-micronaut</artifactId>
     <version>0.0.1-SNAPSHOT</version>
@@ -16,7 +17,10 @@
         <!-- The Micronaut versions acp-micronaut is built on -->
         <micronaut.platform.version>4.10.20</micronaut.platform.version>
         <micronaut.core.version>4.10.30</micronaut.core.version>
+        <micronaut.validation.version>4.12.0</micronaut.validation.version>
         <acp-java-sdk.version>0.82.0-SNAPSHOT</acp-java-sdk.version>
+        <archunit-junit5.version>1.5.0</archunit-junit5.version>
+        <jbcrypt.version>0.4</jbcrypt.version>
     </properties>
 
     <repositories>
@@ -60,9 +64,51 @@
             <groupId>io.micronaut</groupId>
             <artifactId>micronaut-jackson-databind</artifactId>
         </dependency>
+        <!-- The lazy-loading rule of the entities' JSON, as the Spring Boot app writes it -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.datatype</groupId>
+            <artifactId>jackson-datatype-hibernate6</artifactId>
+        </dependency>
         <dependency>
             <groupId>io.micronaut.security</groupId>
-            <artifactId>micronaut-security</artifactId>
+            <artifactId>micronaut-security-jwt</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.mindrot</groupId>
+            <artifactId>jbcrypt</artifactId>
+            <version>${jbcrypt.version}</version>
+        </dependency>
+        <!-- Pure JPA: Hibernate's EntityManager and Micronaut's transaction manager for it, no Micronaut Data -->
+        <dependency>
+            <groupId>io.micronaut.sql</groupId>
+            <artifactId>micronaut-hibernate-jpa</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.micronaut.data</groupId>
+            <artifactId>micronaut-data-tx-hibernate</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.micronaut.sql</groupId>
+            <artifactId>micronaut-jdbc-hikari</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.micronaut.liquibase</groupId>
+            <artifactId>micronaut-liquibase</artifactId>
+        </dependency>
+        <!-- Bean Validation of the request bodies -->
+        <dependency>
+            <groupId>io.micronaut.validation</groupId>
+            <artifactId>micronaut-validation</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.jspecify</groupId>
+            <artifactId>jspecify</artifactId>
+            <version>1.0.0</version>
         </dependency>
         <dependency>
             <groupId>ch.qos.logback</groupId>
@@ -70,44 +116,44 @@
             <scope>runtime</scope>
         </dependency>
         <dependency>
-            <groupId>io.micronaut.test</groupId>
-            <artifactId>micronaut-test-junit5</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter-engine</artifactId>
             <scope>test</scope>
         </dependency>
-        <!-- The tests' assertions; they used to come in with acp-test -->
         <dependency>
             <groupId>org.assertj</groupId>
             <artifactId>assertj-core</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- The shared portability test, CoreIsFrameworkFreeTest -->
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
+            <version>${archunit-junit5.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <!-- The same Liquibase changelog and sample data as the Spring Boot app -->
+            <resource>
+                <directory>../src/main/resources/config/liquibase</directory>
+                <targetPath>config/liquibase</targetPath>
+            </resource>
+        </resources>
         <plugins>
-            <!-- The agent, shared with the Spring Boot and Quarkus apps -->
+            <!-- The tests of the core and the agent, shared with the Spring Boot and Quarkus apps -->
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>build-helper-maven-plugin</artifactId>
                 <version>3.6.1</version>
                 <executions>
                     <execution>
-                        <id>claims-agent</id>
-                        <goals>
-                            <goal>add-source</goal>
-                        </goals>
-                        <configuration>
-                            <sources>
-                                <source>../claims-agent/src/main/java</source>
-                            </sources>
-                        </configuration>
-                    </execution>
-                    <execution>
-                        <id>claims-agent-test</id>
+                        <id>shared-test</id>
                         <goals>
                             <goal>add-test-source</goal>
                             <goal>add-test-resource</goal>
@@ -115,6 +161,7 @@
                         <configuration>
                             <sources>
                                 <source>../claims-agent/src/test/java</source>
+                                <source>../claims-core/src/test/java</source>
                             </sources>
                             <resources>
                                 <resource>
@@ -125,11 +172,29 @@
                     </execution>
                 </executions>
             </plugin>
-            <!-- Micronaut's annotation processor writes the bean definitions at compile time -->
+            <!-- The core and the agent, shared with the Spring Boot and Quarkus apps, compiled first and without
+                 annotation processors, so Micronaut generates nothing into them (CoreIsFrameworkFreeTest). Then
+                 Micronaut's annotation processors write this app's bean definitions and validation at compile time. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.14.1</version>
+                <executions>
+                    <execution>
+                        <id>shared</id>
+                        <phase>process-resources</phase>
+                        <goals>
+                            <goal>compile</goal>
+                        </goals>
+                        <configuration>
+                            <compileSourceRoots>
+                                <compileSourceRoot>${project.basedir}/../claims-core/src/main/java</compileSourceRoot>
+                                <compileSourceRoot>${project.basedir}/../claims-agent/src/main/java</compileSourceRoot>
+                            </compileSourceRoots>
+                            <proc>none</proc>
+                        </configuration>
+                    </execution>
+                </executions>
                 <configuration>
                     <parameters>true</parameters>
                     <annotationProcessorPaths>
@@ -138,22 +203,13 @@
                             <artifactId>micronaut-inject-java</artifactId>
                             <version>${micronaut.core.version}</version>
                         </path>
+                        <path>
+                            <groupId>io.micronaut.validation</groupId>
+                            <artifactId>micronaut-validation-processor</artifactId>
+                            <version>${micronaut.validation.version}</version>
+                        </path>
                     </annotationProcessorPaths>
                 </configuration>
-                <executions>
-                    <execution>
-                        <id>default-testCompile</id>
-                        <configuration>
-                            <annotationProcessorPaths>
-                                <path>
-                                    <groupId>io.micronaut</groupId>
-                                    <artifactId>micronaut-inject-java</artifactId>
-                                    <version>${micronaut.core.version}</version>
-                                </path>
-                            </annotationProcessorPaths>
-                        </configuration>
-                    </execution>
-                </executions>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

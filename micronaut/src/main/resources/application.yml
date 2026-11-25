@@ -1,0 +1,137 @@
+# The claims desk on Micronaut, the same app as the Spring Boot one. Run from this directory (micronaut/), after
+# building the client at the project root (./npmw run webapp:build): java -jar target/claimsdesk-micronaut.jar
+micronaut:
+  application:
+    name: claimsdesk-micronaut
+  server:
+    host: localhost
+    port: 8092
+    # The event streams stay open for 30 minutes (EventStream.TIMEOUT), quiet or not
+    idle-timeout: 31m
+  # The built client, served as it is; any other page is the client's own route (ClientRoutes)
+  router:
+    static-resources:
+      default:
+        paths: file:${claims-desk.client}
+        mapping: /**
+  codec:
+    json:
+      additional-types:
+        - application/problem+json
+  security:
+    authentication: bearer
+    reject-not-found: false
+    # The JWT of the HTTP contract: HS512, the Spring Boot app's dev secret, the authorities in "auth"
+    token:
+      roles-name: auth
+      roles-separator: ' '
+      jwt:
+        signatures:
+          secret:
+            generator:
+              secret: YTBkNGUyMGE4ZWQyNWQ3NmQwMzNlOWJjMzQxZmJmMTkwMmI4YWQzODk3ODFiMDAzMzUzZTgxMTk5YThjYmE1NjFiZDY1MzZhMjJmMjBmZjQwN2VkZjk0ZmJjZmNiYTdiMzY0NjM2MDg0MjdmYmEwNjEwMTBjMGYxNjhhMjAyODc=
+              base64: true
+              jws-algorithm: HS512
+    # The route rules decide only the bodiless 401 and 403 (Refusals); the core checks the roles again
+    intercept-url-map:
+      - pattern: /api/authenticate
+        access: [isAnonymous()]
+      - pattern: /api/admin/**
+        access: [ROLE_ADMIN]
+      - pattern: /api/me/events
+        http-method: GET
+        access: [ROLE_ADJUSTER, ROLE_SUPERVISOR]
+      - pattern: /api/claims/waiting
+        http-method: GET
+        access: [ROLE_ADJUSTER, ROLE_SUPERVISOR]
+      - pattern: /api/claims/*/conversation/**
+        access: [ROLE_ADJUSTER, ROLE_SUPERVISOR]
+      - pattern: /api/claims/*/conversation
+        access: [ROLE_ADJUSTER, ROLE_SUPERVISOR]
+      - pattern: /api/claims/*/approval
+        access: [ROLE_ADJUSTER, ROLE_SUPERVISOR]
+      - pattern: /api/claims/*/timeline
+        access: [ROLE_ADJUSTER, ROLE_SUPERVISOR]
+      - pattern: /api/claims/*/particulars
+        access: [ROLE_ADJUSTER, ROLE_SUPERVISOR]
+      - pattern: /api/claims/**
+        http-method: GET
+        access: [ROLE_ADJUSTER, ROLE_SUPERVISOR]
+      - pattern: /api/claims/**
+        access: [ROLE_SUPERVISOR]
+      - pattern: /api/**
+        access: [isAuthenticated()]
+      - pattern: /management/info
+        access: [isAnonymous()]
+      - pattern: /management/**
+        access: [ROLE_ADMIN]
+      - pattern: /**
+        access: [isAnonymous()]
+
+jackson:
+  bean-introspection-module: false
+  serialization-inclusion: always
+  serialization:
+    INDENT_OUTPUT: true
+    WRITE_DATES_AS_TIMESTAMPS: false
+  # Jackson 3's defaults, as the Spring Boot app writes JSON: properties by name, a record's in declaration order
+  mapper:
+    SORT_PROPERTIES_ALPHABETICALLY: true
+    SORT_CREATOR_PROPERTIES_BY_DECLARATION_ORDER: true
+
+# The shared PostgreSQL server (compose.yaml at the project root), this app's own database
+datasources:
+  default:
+    url: jdbc:postgresql://127.0.0.1:5432/claimsdesk_micronaut
+    username: claimsdesk
+    password: claimsdesk
+    driver-class-name: org.postgresql.Driver
+
+# The same changelog and sample data as the Spring Boot app
+liquibase:
+  datasources:
+    default:
+      change-log: classpath:config/liquibase/master.xml
+      contexts: dev, faker
+
+# Pure JPA on the core's entities, with the Spring Boot app's Hibernate settings, so the columns match
+jpa:
+  default:
+    entity-scan:
+      packages:
+        - com.example.claimsdesk.core.domain
+    properties:
+      hibernate:
+        hbm2ddl:
+          auto: none
+        dialect: com.example.claimsdesk.micronaut.PostgresTextLobs
+        physical_naming_strategy: org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy
+        jdbc:
+          time_zone: UTC
+        timezone:
+          default_storage: NORMALIZE
+        type:
+          preferred_instant_jdbc_type: TIMESTAMP
+
+claims-desk:
+  # The client built by ./npmw run webapp:build at the project root
+  client: ../target/classes/static
+  # The agent: Claude Code through its ACP adapter, over stdio, one process per conversation. The adapter needs
+  # Node.js 22 or later on the PATH and a Claude Code login. The same settings as the Spring Boot app.
+  agent:
+    command:
+      - npx
+      - -y
+      - '@agentclientprotocol/claude-agent-acp@0.110.0'
+    setting-sources: []
+    permission-mode: default
+    work-root: target/conversations
+    domain-dir: ../domain
+    turn-timeout: 15m
+
+# The SDK's integration serves the @AcpAgent bean over the in-process transport (AgentWiring's AcpAgentTransport
+# bean, which replaces stdio), and keeps running when that transport ends.
+acp:
+  agent:
+    shutdown-on-transport-end: false
+    request-timeout: ${claims-desk.agent.turn-timeout}
