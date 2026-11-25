@@ -15,30 +15,20 @@ vi.mock('app/shared/util/event-stream', () => ({ openEventStream: vi.fn(() => Pr
 
 describe('Header', () => {
   let mountedWrapper;
-  const devProps = {
+  const adminProps = {
     isAuthenticated: true,
     isAdmin: true,
-    ribbonEnv: 'dev',
-    isInProduction: false,
-    isOpenAPIEnabled: true,
-  };
-  const prodProps = {
-    ...devProps,
-    ribbonEnv: 'prod',
-    isInProduction: true,
-    isOpenAPIEnabled: false,
   };
   const userProps = {
-    ...prodProps,
+    ...adminProps,
     isAdmin: false,
   };
   const guestProps = {
-    ...prodProps,
     isAdmin: false,
     isAuthenticated: false,
   };
 
-  const wrapper = (props = devProps, account?: Record<string, unknown>) => {
+  const wrapper = (props = adminProps, account?: Record<string, unknown>) => {
     if (!mountedWrapper) {
       const store = storeFor(account);
       const { container } = render(
@@ -57,23 +47,8 @@ describe('Header', () => {
     mountedWrapper = undefined;
   });
 
-  it('should render a Header component in dev profile with LoadingBar, Navbar, Nav and dev ribbon', () => {
+  it('should render a Header component for an admin with LoadingBar, Navbar, Nav and no ribbon', () => {
     const html = wrapper();
-
-    // Find Navbar component
-    expect(html).toContain('navbar');
-    // Find AdminMenu component
-    expect(html).toContain('admin-menu');
-    // Find EntitiesMenu component
-    expect(html).toContain('entity-menu');
-    // Find AccountMenu component
-    expect(html).toContain('account-menu');
-    // Ribbon
-    expect(html).toContain('ribbon');
-  });
-
-  it('should render a Header component in prod profile with LoadingBar, Navbar, Nav', () => {
-    const html = wrapper(prodProps);
 
     // Find Navbar component
     expect(html).toContain('navbar');
@@ -87,7 +62,7 @@ describe('Header', () => {
     expect(html).not.toContain('ribbon');
   });
 
-  it('should render a Header component in prod profile with logged-in User', () => {
+  it('should render a Header component with logged-in User', () => {
     const html = wrapper(userProps);
 
     // Find Navbar component
@@ -100,7 +75,7 @@ describe('Header', () => {
     expect(html).toContain('account-menu');
   });
 
-  it('should render a Header component in prod profile with no logged-in User', () => {
+  it('should render a Header component with no logged-in User', () => {
     const html = wrapper(guestProps);
 
     // Find Navbar component
