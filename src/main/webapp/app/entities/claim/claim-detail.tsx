@@ -127,7 +127,15 @@ export const ClaimDetail = () => {
       <Row className="g-4">
         <Col lg={4} className="d-flex flex-column gap-3">
           <AmountsCard particulars={particulars} supervisor={supervisor} approvedBy={approvedBy} />
-          <RecordApproval claimId={claim.id!} onDecided={onDecided} />
+          {/* Offered only when this person could approve now: the claim is in review, no approval waits in the
+              conversation (the dock is the way then), and the payable maximum is within their authority. The server
+              checks again either way. */}
+          {claim.status === 'IN_REVIEW' &&
+            approvals.length === 0 &&
+            particulars &&
+            (supervisor || particulars.amounts.payableMaximum <= particulars.amounts.adjusterLimit) && (
+              <RecordApproval claimId={claim.id!} onDecided={onDecided} />
+            )}
           <WhatHappenedCard claim={claim} />
           <EvidenceCard particulars={particulars} />
           <PeopleCard people={particulars?.people ?? []} here={here} me={me} />
