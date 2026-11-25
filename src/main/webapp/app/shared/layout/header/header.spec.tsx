@@ -1,14 +1,17 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { MemoryRouter } from 'react-router';
 
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { Provider } from 'react-redux';
 
 import { ALICE, BOB } from 'app/shared/util/claims-desk.fixture';
 import { storeFor } from 'app/shared/util/claims-desk.test-store';
+import { openEventStream } from 'app/shared/util/event-stream';
 
 import Header from './header';
+
+vi.mock('app/shared/util/event-stream', () => ({ openEventStream: vi.fn(() => Promise.resolve()) }));
 
 describe('Header', () => {
   let mountedWrapper;
@@ -121,7 +124,7 @@ describe('Header', () => {
     // Adjusters reach only their claims, so no generated entity menu
     expect(html).not.toContain('entity-menu');
     expect(html).toContain('account-menu');
-    // No notification bell in step 7
+    // No bell while nothing needs him
     expect(html).not.toContain('fa-bell');
   });
 
@@ -132,5 +135,40 @@ describe('Header', () => {
     expect(html).toContain('Alice · Supervisor');
     expect(html).toContain('entity-menu');
     expect(html).not.toContain('admin-menu');
+    // A quiet bell: nothing needs her yet
+    expect(html).toContain('aria-label="Nothing needs you"');
+    expect(html).not.toContain('cd-bell-count');
+  });
+
+  it("lights the bell from the person's own stream, links to the claim that asked, and clears it when settled", () => {
+    let emit: (event: string, data: object) => void = () => {};
+    vi.mocked(openEventStream).mockImplementation((_url, onEvent) => {
+      emit = (event, data) => act(() => onEvent({ event, data }));
+      return Promise.resolve();
+    });
+    const page = render(
+      <Provider store={storeFor(BOB)}>
+        <MemoryRouter>
+          <Header {...userProps} />
+        </MemoryRouter>
+      </Provider>,
+    );
+    expect(openEventStream).toHaveBeenCalledWith('api/me/events', expect.any(Function), expect.any(Function), expect.anything());
+    expect(page.queryByLabelText('Nothing needs you')).toBeNull();
+
+    emit('needs-you', {
+      at: '2026-11-24T09:53:00Z',
+      claimId: 5,
+      claimNumber: 'CLM-2026-0005',
+      requestId: 'a1',
+      title: 'Approve',
+      amount: '7500',
+    });
+    const bell = page.getByLabelText('1 request needs you');
+    expect(bell.getAttribute('href')).toBe('/claim/5');
+    expect(bell.textContent).toBe('1');
+
+    emit('settled', { at: '2026-11-24T10:06:00Z', requestId: 'a1' });
+    expect(page.queryByLabelText('1 request needs you')).toBeNull();
   });
 });

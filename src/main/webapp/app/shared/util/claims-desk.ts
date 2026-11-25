@@ -86,8 +86,28 @@ export const money = (amount?: number | string | null) => {
 /** A date as a person writes it: "9 Nov 2026". */
 export const dayDate = (date?: dayjs.ConfigType) => (date ? dayjs(date).format('D MMM YYYY') : '');
 
-/** What a claim waits on, from the viewer's side: an answer in its conversation, a person, or nothing. */
-export const waitingOn = (claim: IClaim, waiting: boolean, viewerLogin?: string): { words: string; pill: string } => {
+/** A request a claim's conversation waits on (GET /api/claims/waiting): its kind and whether it is this person's. */
+export interface IWaitingLike {
+  kind?: string;
+  needsMe?: boolean;
+  requiredRole?: string | null;
+}
+
+/**
+ * What a claim waits on, from the viewer's side: the viewer's own approval, a supervisor's approval, an answer in its
+ * conversation, a person, or nothing.
+ */
+export const waitingOn = (
+  claim: IClaim,
+  waiting: boolean | IWaitingLike | undefined,
+  viewerLogin?: string,
+): { words: string; pill: string } => {
+  if (waiting && typeof waiting === 'object' && waiting.kind === 'approval') {
+    if (waiting.needsMe) {
+      return { words: 'You', pill: 'wait' };
+    }
+    return { words: waiting.requiredRole === 'adjuster' ? 'Adjuster approval' : 'Supervisor approval', pill: 'wait' };
+  }
   if (waiting) {
     return { words: 'Permission request', pill: 'wait' };
   }

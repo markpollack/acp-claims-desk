@@ -1,9 +1,11 @@
 import React from 'react';
 import { NavItem, NavLink, NavbarBrand } from 'react-bootstrap';
-import { NavLink as Link } from 'react-router';
+import { NavLink as Link, Link as PlainLink } from 'react-router';
 
-import { faHome } from '@fortawesome/free-solid-svg-icons';
+import { faBell, faHome } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+
+import { type NeedsYou } from 'app/shared/reducers/needs-you';
 
 export const BrandIcon = () => (
   <span className="brand-mark" aria-hidden="true">
@@ -45,3 +47,37 @@ export const Me = ({ name, role }: { name: string; role: string | null }) => (
     <span>{role ? `${name} · ${role}` : name}</span>
   </NavItem>
 );
+
+/** What needs this person, in words, for the bell's label. */
+export const bellLabel = (count: number) => {
+  if (count === 0) return 'Nothing needs you';
+  return count === 1 ? '1 request needs you' : `${count} requests need you`;
+};
+
+/**
+ * The bell: how many requests this person may answer, from their own event stream. It opens the claim that asked
+ * (the home page when several wait); the answer is given in that claim's conversation.
+ */
+export const Bell = ({ items }: { items: readonly NeedsYou[] }) => {
+  const claims = new Set(items.map(i => i.claimId));
+  const to = claims.size === 1 ? `/claim/${items[0].claimId}` : '/';
+  return (
+    <NavItem>
+      <NavLink
+        as={PlainLink}
+        to={to}
+        className="cd-bell"
+        aria-label={bellLabel(items.length)}
+        title={bellLabel(items.length)}
+        data-cy="bell"
+      >
+        <FontAwesomeIcon icon={faBell} aria-hidden="true" />
+        {items.length > 0 && (
+          <span className="cd-bell-count" aria-hidden="true" data-cy="bellCount">
+            {items.length}
+          </span>
+        )}
+      </NavLink>
+    </NavItem>
+  );
+};

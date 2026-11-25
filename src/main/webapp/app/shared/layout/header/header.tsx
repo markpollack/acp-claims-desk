@@ -7,9 +7,10 @@ import LoadingBar, { LoadingBarRef } from 'react-top-loading-bar';
 
 import { useAppSelector } from 'app/config/store';
 import { deskRole, firstName } from 'app/shared/util/claims-desk';
+import { useMeEvents } from 'app/shared/util/me-events';
 import { AccountMenu, AdminMenu, EntitiesMenu } from '../menus';
 
-import { Brand, ClaimsLink, Home, Me } from './header-components';
+import { Bell, Brand, ClaimsLink, Home, Me } from './header-components';
 
 export interface IHeaderProps {
   isAuthenticated: boolean;
@@ -24,6 +25,9 @@ const Header = (props: IHeaderProps) => {
   const loadingCount = useAppSelector(state => state.loadingBar.count);
   const account = useAppSelector(state => state.authentication.account);
   const role = deskRole(account);
+  const onTheDesk = props.isAuthenticated && !!role;
+  const needsYou = useAppSelector(state => state.needsYou.items);
+  useMeEvents(onTheDesk);
 
   useEffect(() => {
     if (loadingCount > 0) {
@@ -55,6 +59,7 @@ const Header = (props: IHeaderProps) => {
             {props.isAuthenticated && role && <ClaimsLink supervisor={role === 'Supervisor'} />}
           </Nav>
           <Nav className="align-items-md-center">
+            {onTheDesk && (role === 'Supervisor' || needsYou.length > 0) && <Bell items={needsYou} />}
             {props.isAuthenticated && account?.login && <Me name={firstName(account)} role={role} />}
             {props.isAuthenticated && (props.isAdmin || role === 'Supervisor') && <EntitiesMenu />}
             {props.isAuthenticated && props.isAdmin && (

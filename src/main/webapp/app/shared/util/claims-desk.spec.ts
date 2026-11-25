@@ -45,6 +45,15 @@ describe('claims desk words', () => {
   it('says what a claim waits on, from the viewer side', () => {
     const fire = SAMPLE_CLAIMS[4];
     expect(waitingOn(fire, true, 'bob')).toEqual({ words: 'Permission request', pill: 'wait' });
+    expect(waitingOn(fire, { kind: 'write', needsMe: true }, 'bob')).toEqual({ words: 'Permission request', pill: 'wait' });
+    expect(waitingOn(fire, { kind: 'approval', requiredRole: 'supervisor', needsMe: false }, 'bob')).toEqual({
+      words: 'Supervisor approval',
+      pill: 'wait',
+    });
+    expect(waitingOn(fire, { kind: 'approval', requiredRole: 'supervisor', needsMe: true }, 'alice')).toEqual({
+      words: 'You',
+      pill: 'wait',
+    });
     expect(waitingOn(fire, false, 'bob')).toEqual({ words: 'You', pill: 'none' });
     expect(waitingOn(fire, false, 'alice')).toEqual({ words: 'Bob', pill: 'none' });
     expect(waitingOn({ ...fire, status: 'PAID' }, false, 'bob').words).toBe('Nobody');

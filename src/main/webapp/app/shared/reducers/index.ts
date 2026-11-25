@@ -12,6 +12,7 @@ import loadingBar from 'app/shared/reducers/loading-bar';
 
 import applicationProfile from './application-profile';
 import authentication from './authentication';
+import needsYou from './needs-you';
 
 /* jhipster-needle-add-reducer-import - JHipster will add reducer here */
 
@@ -26,6 +27,7 @@ const rootReducer: ReducersMapObject = {
   password,
   settings,
   loadingBar,
+  needsYou,
   /* jhipster-needle-add-reducer-combine - JHipster will add reducer here */
   ...entitiesReducers,
 };

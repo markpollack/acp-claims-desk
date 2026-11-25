@@ -27,8 +27,8 @@ describe('Conversation', () => {
       });
   });
 
-  const renderConversation = () =>
-    render(<Conversation claim={late} notes={[]} names={names} evidenceCount={6} onNote={vi.fn()} onHere={vi.fn()} />);
+  const renderConversation = (props: Record<string, unknown> = {}) =>
+    render(<Conversation claim={late} notes={[]} names={names} evidenceCount={6} onNote={vi.fn()} onHere={vi.fn()} {...props} />);
 
   it('opens the conversation with the page, and offers starting points, one computed from the dates', async () => {
     const page = renderConversation();
@@ -53,7 +53,9 @@ describe('Conversation', () => {
     fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
     expect(axios.post).not.toHaveBeenCalledWith('api/claims/3/conversation/messages', expect.anything());
     fireEvent.keyDown(input, { key: 'Enter' });
-    await waitFor(() => expect(axios.post).toHaveBeenCalledWith('api/claims/3/conversation/messages', { text: 'And the deductible?' }));
+    await waitFor(() =>
+      expect(axios.post).toHaveBeenCalledWith('api/claims/3/conversation/messages', { text: 'And the deductible?', toAgent: true }),
+    );
     await waitFor(() => expect(page.getByText('Sends after the current answer')).toBeTruthy());
 
     emit('done', { stopReason: 'end_turn' });
@@ -73,5 +75,115 @@ describe('Conversation', () => {
     expect(page.getByText('The connection to the conversation was lost.')).toBeTruthy();
     fireEvent.click(page.getByText('Reconnect'));
     await waitFor(() => expect(openEventStream).toHaveBeenCalledTimes(2));
+  });
+
+  it('sends to the people only once someone else is here, says who sees it, and shows the message without an answer', async () => {
+    const page = renderConversation();
+    await waitFor(() => expect(openEventStream).toHaveBeenCalled());
+    emit('joined', {
+      login: 'alice',
+      here: [
+        { login: 'bob', role: 'adjuster' },
+        { login: 'alice', role: 'supervisor' },
+      ],
+    });
+    const toggle = page.getByText('@agent');
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(page.getByText('To Bob and Alice only. The agent reads it on its next turn.')).toBeTruthy();
+    expect((page.getByLabelText('Message') as HTMLTextAreaElement).placeholder).toBe('Write to Alice, or turn on @agent to ask the agent');
+
+    fireEvent.change(page.getByLabelText('Message'), { target: { value: 'The estimate is in the evidence.' } });
+    fireEvent.click(page.getByText('Send'));
+    await waitFor(() =>
+      expect(axios.post).toHaveBeenCalledWith('api/claims/3/conversation/messages', {
+        text: 'The estimate is in the evidence.',
+        toAgent: false,
+      }),
+    );
+    emit('said', { login: 'bob', text: 'The estimate is in the evidence.', toAgent: false });
+    expect(page.getByText('To people only')).toBeTruthy();
+    expect(page.queryByTestId('agentWorking')).toBeNull();
+    expect(page.container.querySelector('[data-cy="agentWorking"]')).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(page.getByText('The agent answers this, and everyone here sees it.')).toBeTruthy();
+  });
+
+  const approval = {
+    id: 'a1',
+    title: 'Approve $37,500 for CLM-2026-0005?',
+    content: null,
+    status: 'pending',
+    by: null,
+    kind: 'approval',
+    amount: '37500',
+    requiredRole: 'supervisor',
+    at: '2026-11-24T09:53:00',
+  };
+  const fire = { id: 5, claimNumber: 'CLM-2026-0005', lossDate: '2026-11-08', reportedDate: '2026-11-09' } as any;
+  const alice = { me: 'alice', name: names.name, supervisor: (login: string) => login === 'alice', supervisors: ['alice'] };
+
+  it('docks the approval for the supervisor, shows a refusal inline and keeps it docked, then shows the recorded outcome', async () => {
+    const onDecided = vi.fn();
+    const page = render(
+      <Conversation
+        claim={fire}
+        notes={[]}
+        names={alice}
+        evidenceCount={7}
+        onNote={vi.fn()}
+        onHere={vi.fn()}
+        myRole="supervisor"
+        adjusterLimit={10000}
+        onDecided={onDecided}
+      />,
+    );
+    await waitFor(() => expect(openEventStream).toHaveBeenCalled());
+    emit('said', { login: 'bob', text: 'Draft the decision.', toAgent: true, at: '2026-11-24T09:52:00' });
+    emit('permission', approval);
+    expect(page.getByText('Needs you')).toBeTruthy();
+    expect(page.getByText('The agent asked a supervisor to approve $37,500 · 09:53')).toBeTruthy();
+    expect(page.container.querySelector('[data-cy="agentWorking"]')).toBeNull();
+
+    vi.mocked(axios.post).mockRejectedValueOnce({
+      response: { status: 403, data: { title: 'Forbidden', detail: 'Only a supervisor may approve' } },
+    });
+    fireEvent.click(page.getByText('Approve $37,500'));
+    await waitFor(() =>
+      expect(page.getByText('Refused by the claims service: Only a supervisor may approve. The request stays open.')).toBeTruthy(),
+    );
+    expect(axios.post).toHaveBeenCalledWith('api/claims/5/conversation/permissions/a1', { allow: true });
+
+    vi.mocked(axios.post).mockRejectedValueOnce({ response: { status: 400, data: 'The amount is above the payable maximum of $37,500' } });
+    fireEvent.click(page.getByText('Approve $37,500'));
+    await waitFor(() =>
+      expect(page.getByText('Not approved: The amount is above the payable maximum of $37,500. The request stays open.')).toBeTruthy(),
+    );
+    expect(page.getByText('Needs you')).toBeTruthy();
+    expect(onDecided).not.toHaveBeenCalled();
+
+    fireEvent.click(page.getByText('Approve $37,500'));
+    await waitFor(() => expect(onDecided).toHaveBeenCalled());
+    emit('permission', { id: 'a1', title: null, content: null, status: 'allowed', by: 'alice', at: '2026-11-24T10:06:00' });
+    expect(page.queryByText('Needs you')).toBeNull();
+    expect(page.getByText('Approved $37,500 for CLM-2026-0005')).toBeTruthy();
+    expect(page.getByText('Alice · 10:06')).toBeTruthy();
+    emit('message', { text: 'Alice approved $37,500; it is recorded on the claim.', at: '2026-11-24T10:06:01' });
+    const items = [...page.container.querySelectorAll('.cd-thread > *')].map(el => el.getAttribute('data-cy'));
+    expect(items).toEqual(['said', 'agentAnswer', 'approvalAsked', 'approvalDecided', 'agentAnswer']);
+  });
+
+  it('docks the approval for the adjuster as needing a supervisor, with nothing to answer', async () => {
+    const page = renderConversation({ claim: fire, myRole: 'adjuster', names: { ...names, supervisors: ['alice'] } });
+    await waitFor(() => expect(openEventStream).toHaveBeenCalled());
+    emit('said', { login: 'bob', text: 'Draft the decision.', at: '2026-11-24T09:52:00' });
+    emit('permission', approval);
+    expect(page.getByText('Needs a supervisor')).toBeTruthy();
+    expect(page.getByText("Asked by the agent in Bob's turn, 09:53. Only a supervisor can answer; Alice has been told.")).toBeTruthy();
+    expect(page.queryByText('Approve $37,500')).toBeNull();
+    expect(
+      page.getByText('The agent is waiting for an approval. Your message sends after it, and everyone here sees the answer.'),
+    ).toBeTruthy();
   });
 });
