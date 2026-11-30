@@ -248,3 +248,7 @@ The people, the five claims and their evidence are sample data (the `faker` Liqu
 drop and recreate the app's database so Liquibase loads them again.
 
 Synthetic data only.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
