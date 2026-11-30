@@ -16,22 +16,8 @@
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <quarkus.version>3.40.1</quarkus.version>
-        <acp-java-sdk.version>0.82.0-SNAPSHOT</acp-java-sdk.version>
+        <acp-java-sdk.version>0.82.0</acp-java-sdk.version>
     </properties>
-
-    <repositories>
-        <!-- The ACP Java SDK's main snapshot, published on every push to main -->
-        <repository>
-            <id>central-snapshots</id>
-            <url>https://central.sonatype.com/repository/maven-snapshots/</url>
-            <releases>
-                <enabled>false</enabled>
-            </releases>
-            <snapshots>
-                <enabled>true</enabled>
-            </snapshots>
-        </repository>
-    </repositories>
 
     <dependencyManagement>
         <dependencies>
