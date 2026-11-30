@@ -5,8 +5,8 @@ side. The agent reads the policy wording and the claim's evidence, says what is 
 the decision. All data is synthetic.
 
 ```
-claims.jdl                         the entities, for JHipster 9.4.0
 domain/policy/homeguard-policy-wording.md   the one policy wording, numbered clause by clause
+domain/policy/schedules/HG-NNNNNN.md        each policy's schedule: policyholder, address, term
 domain/claims/CLM-2026-000N/       one directory per sample claim
   claim.md                         the claim record and its evidence index (seed data)
   01-intake-note.md, ...           the evidence, one small text file per item; a photo is its description
@@ -56,14 +56,13 @@ The intended outcomes are here, not in the claim directories, so the agent never
 | alice | ROLE_SUPERVISOR | all five |
 
 - An **adjuster** sees only the claims assigned to them, and their conversations about them. When bob asks about
-  CLM-2026-0002, Spring Security refuses him before anything reaches the agent.
+  CLM-2026-0002, the application refuses him before anything reaches the agent.
 - An adjuster may approve up to an **authority limit of $10,000** (the amount payable after the deductible). Above it,
   the supervisor approves. The limit is a desk rule, not a policy term, so it is in the application's configuration, not
   in the wording. The app tells the agent the caller's role and limit.
 - The **supervisor** sees every claim, approves decisions above an adjuster's limit, and may join an adjuster's
   conversation (the shared conversation, ordered by the application's queue).
-- JHipster's default `admin` and `user` accounts stay for user management. Neither is a claims role, and neither sees
-  any claim.
+- The sample `user` account can sign in but has no claims role, and sees no claim.
 
 ## What the agent does for an adjuster
 
@@ -78,16 +77,12 @@ no MCP.
   Writing asks permission, and the adjuster answers yes or no in the UI (the permission round trip). The accepted draft
   joins the claim's timeline as a ClaimNote. For CLM-2026-0005, the approval goes to alice.
 
-## Departures from the plan
+## Notes on the model
 
-The Owner reviewed and accepted the domain on 2026-11-23, with these departures from the first cut in the plan:
-
-- `Coverage.covered` is dropped. A peril with a Coverage row is covered, and a peril without one is not.
+- `Coverage` has no `covered` flag. A peril with a Coverage row is covered, and a peril without one is not.
 - `Coverage.limit` is named `coverageLimit`, and `ClaimNote.text` is named `body`, to avoid SQL keywords.
-- Evidence kinds gain `INTAKE_NOTE` for the adjuster's note of the first call.
-- `Claim.assignedAdjuster` and `Conversation.participants` link to JHipster's built-in `User` by login.
+- Evidence kinds include `INTAKE_NOTE` for the adjuster's note of the first call.
+- `Claim.assignedAdjuster` and `Conversation.participants` link to the application's `User` by login.
   `Conversation.acpSessionId` is optional, because it is known only after `session/new` returns.
-- Roles and users are not part of the JDL. Step 2 added them, and replaced JHipster's generated fake data with these
-  samples (the `claim.md` files and the tables above).
-- No DTOs and no pagination, to keep the code short. The generator warns that User fields can show through the two User
-  links: the password hash and keys are hidden, but login, name and email are not. Step 4 checks this.
+- The people, their roles and the five claims are Liquibase sample data (the `claim.md` files and the tables above).
+- No DTOs and no pagination, to keep the code short.
