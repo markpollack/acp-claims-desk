@@ -16,9 +16,19 @@ conversation, the bell and the approval.
 
 ## Run it
 
-Java 21 and Docker are required; the build installs its own Node. The chat needs Claude Code, logged in, and Node.js 22
-or later on the `PATH` for its ACP adapter; the build's own Node 24 will do. Start the app from an ordinary shell, not
-from inside a Claude Code session (it starts Claude Code itself).
+You need:
+
+- **JDK 21.** The Maven wrapper (`./mvnw`) fetches Maven; the Spring Boot build installs its own Node 24 for the
+  React client.
+- **Docker**, running: `compose.yaml` starts PostgreSQL on `127.0.0.1:5432` (stop any local PostgreSQL on that port
+  first), and the tests start their own PostgreSQL with Testcontainers.
+- **For the chat: [Claude Code](https://code.claude.com/docs/en/setup), installed and logged in** (run `claude` once),
+  and Node.js 22 or later on the `PATH` for its ACP adapter, which the app starts with `npx`; the build's own Node 24
+  will do. Everything but the chat works without them. Start the app from an ordinary shell, not from inside a Claude
+  Code session (it starts Claude Code itself).
+
+Build the Spring Boot app first: it builds the React client, which the Quarkus and Micronaut builds package from
+`target/classes/static`.
 
 ```bash
 docker compose up -d                       # PostgreSQL first: one server, a database per app
@@ -36,6 +46,11 @@ Then start one app (or all three: they use their own databases and ports):
 | Spring Boot | `java -jar target/claimsdesk-0.0.1-SNAPSHOT.jar` (or `./mvnw`) | http://localhost:8089 |
 | Quarkus | `cd quarkus && java -jar target/quarkus-app/quarkus-run.jar` | http://localhost:8091 |
 | Micronaut | `cd micronaut && java -jar target/claimsdesk-micronaut.jar` | http://localhost:8092 |
+
+Open the app and sign in as **bob**, password `password` (all the sample people are [below](#sample-people)). Open
+CLM-2026-0001 and ask "@agent Is this covered?". For the approval, follow
+[the conversation](#the-conversation-people-the-agent-and-the-approval) on CLM-2026-0005, with bob in one browser and
+alice in another (or in a private window).
 
 Each app loads the same sample data into its own database (`claimsdesk_spring`, `claimsdesk_quarkus`,
 `claimsdesk_micronaut`) as it starts. To start again from the sample data, stop the app, then drop and recreate its
