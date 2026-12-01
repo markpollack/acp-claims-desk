@@ -111,9 +111,10 @@ operator's own CLI settings kept out, and the CLI asking before it acts.
   project's `CLAUDE.md`) do not apply.
 - **Codex** needs `codex` on the `PATH` and its login (`codex login`, a ChatGPT sign-in will do); the model is your
   account's default. Codex keeps most of your own configuration out, but your global `~/.codex/AGENTS.md` and your
-  exec-policy rules still apply. Codex cannot draft the decision here yet: when it asks to write a file, the request
-  does not say which file or what it would write, so the app refuses it, as it refuses every request it cannot check.
-  Questions, answers and Stop work as with Claude Code.
+  exec-policy rules still apply. Codex writes the draft with `apply_patch`, whose request names the file and its
+  content, so the app can check it. One limit for now: asked to ask before acting, Codex asks before every shell
+  command, even one that only reads a file, and the app refuses every command it cannot check, so Codex answers
+  without reading the claim's files. Stop, the draft and the approval work as with Claude Code.
 
 ## Same code, three frameworks
 
@@ -245,9 +246,9 @@ Five ideas, each in a few classes. Start reading at
 3. **A permission request reaches the UI.** The agent CLI asks over ACP; the agent class passes the request up with the
    SDK's `AcpForwarder`, which adds the turn's sender; [`PermissionDesk`](claims-core/src/main/java/com/example/claimsdesk/core/conversation/PermissionDesk.java) shows it
    in the conversation. The only request anyone can allow is the write of `decision-draft.md` in the conversation's
-   directory, with the content it will write named in the request; the server refuses everything else itself, the
-   policy wording and evidence included, and lets the CLI read files inside the conversation's directory without
-   asking anyone. Only "Yes, once" and "No" are offered. The first answer from someone who may see the claim decides;
+   directory, with the content it will write named in the request (Claude Code's `Write`, or an ACP diff such as
+   Codex's `apply_patch` sends); the server refuses everything else itself, the policy wording and evidence included,
+   and lets the CLI's read-only tools read files inside the conversation's directory without asking anyone. Only "Yes, once" and "No" are offered. The first answer from someone who may see the claim decides;
    it is the SDK's `AcpReply`, completed in that person's own request, so it goes back to the CLI with its own sender. A second answer, or one
    for another conversation, is refused.
 4. **Accepting a draft write is not approving the claim.** The allowed draft joins the claim's timeline as an agent
