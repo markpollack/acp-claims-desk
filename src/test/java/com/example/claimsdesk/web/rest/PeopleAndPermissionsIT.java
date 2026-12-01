@@ -255,7 +255,9 @@ class PeopleAndPermissionsIT {
         MvcResult stream = stream(fire, bob());
 
         send(fire, bob(), "Draft the decision: write decision-draft.md");
-        String id = pendingRequest(waitFor(stream, "\"status\":\"pending\""));
+        String pending = waitFor(stream, "\"status\":\"pending\"");
+        String id = pendingRequest(pending);
+        assertThat(pending).as("the server's own title, whatever the CLI called the tool").contains("\"title\":\"Write decision-draft.md\"");
 
         mvc.perform(
             post(chat(fire, "/permissions/" + id))

@@ -8,7 +8,10 @@ import com.agentclientprotocol.sdk.spec.AcpSchema.PermissionSelected;
 import com.agentclientprotocol.sdk.spec.AcpSchema.RequestPermissionRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.RequestPermissionResponse;
 import com.agentclientprotocol.sdk.spec.AcpSchema.TextContent;
+import com.agentclientprotocol.sdk.spec.AcpSchema.ToolCallContent;
 import com.agentclientprotocol.sdk.spec.AcpSchema.ToolCallContentBlock;
+import com.agentclientprotocol.sdk.spec.AcpSchema.ToolCallDiff;
+import com.agentclientprotocol.sdk.spec.AcpSchema.ToolCallLocation;
 import com.example.claimsdesk.agent.Actor;
 import com.example.claimsdesk.agent.ClaimsAgentProperties;
 import com.example.claimsdesk.agent.ClaimsMeta;
@@ -20,7 +23,9 @@ import com.example.claimsdesk.core.data.ClaimRepository;
 import com.example.claimsdesk.core.domain.ClaimNote;
 import com.example.claimsdesk.core.domain.enumeration.NoteKind;
 import com.example.claimsdesk.core.error.ForbiddenException;
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -44,8 +49,11 @@ import org.slf4j.LoggerFactory;
  * whatever they would have clicked:
  *
  * <ul>
- * <li>{@code write}: Claude Code's Write of the conversation's decision draft ({@link WorkingDirectory#DRAFT}). The
- * first answer from someone who may see the claim decides it.
+ * <li>{@code write}: the agent CLI writing the conversation's decision draft ({@link WorkingDirectory#DRAFT}), as one
+ * whole file, with the content it will write named in the request: Claude Code's {@code Write} (raw input
+ * {@code file_path} and {@code content}), or a tool call whose only content is an ACP diff of that file. It is shown
+ * with the server's own title, "Write decision-draft.md", whatever the CLI called it. The first answer from someone
+ * who may see the claim decides it.
  * <li>{@code approval}: the agent class asks a person to approve an amount on the conversation's claim
  * ({@link ClaimsMeta#APPROVAL}). The amount is a proposal. The server works out who may answer from the amount (a
  * supervisor above the adjuster's limit, else an adjuster) and refuses anyone else. An "approve" is recorded through
@@ -53,6 +61,12 @@ import org.slf4j.LoggerFactory;
  * claim's state and the payable maximum. Only once the decision is committed does the agent hear the answer. If the
  * service refuses, the request stays pending and the agent hears nothing.
  * </ul>
+ *
+ * <p>Reading is not asked of people. An agent CLI that asks before every tool, as Claude Code does on Agent Client's Java
+ * adapter, has its read-only tools ({@code Read}, {@code Glob}, {@code Grep}, {@code LS}) allowed by the server when
+ * everything they name is inside the conversation's directory, and refused otherwise; and its task list
+ * ({@code TodoWrite}, which touches no file) allowed. That is what Claude Code allows without asking in its default
+ * mode, on the other routes. Nothing else is allowed without a person.
  *
  * <p>Waiting for a person touches no database: the conversation's claim and adjuster are kept from when it opened.
  * The only writes are in {@link #answer}, called from the application's endpoint inside its transaction; what the
@@ -205,6 +219,10 @@ public class PermissionDesk {
             return askApproval(request, approval, conversation, allowOnce, rejectOnce);
         }
         String title = String.valueOf(request.toolCall().title());
+        if (conversation != null && allowOnce != null && readsInside(request, conversation.workingDirectory())) {
+            LOG.info("Permission allowed by the server in {}: {} {}", sessionId, request.toolCall().name(), request.toolCall().rawInput());
+            return answer(allowOnce);
+        }
         String content = conversation == null ? null : draftContent(request, conversation.workingDirectory());
         if (content == null || allowOnce == null || rejectOnce == null) {
             return refused(sessionId, title, WRITE, null, rejectOnce);
@@ -216,7 +234,7 @@ public class PermissionDesk {
             conversation.assignedAdjuster(),
             sessionId,
             WRITE,
-            title,
+            "Write " + WorkingDirectory.DRAFT,
             content,
             null,
             null,
@@ -475,18 +493,89 @@ public class PermissionDesk {
         );
     }
 
-    /** The content to write, if the request is a Write of the draft file in the conversation's directory. */
-    private static @Nullable String draftContent(RequestPermissionRequest request, Path workingDirectory) {
+    /**
+     * The content to write, if the request writes the draft file in the conversation's directory as one whole file:
+     * Claude Code's {@code Write} (raw input {@code file_path} and {@code content}, nothing else), or a tool call whose
+     * only content is one ACP diff of that file that creates it, or replaces what it holds now (the diff's old text is
+     * the file as it is), with content, and whose locations, if any, name that file only (no move, no other file).
+     */
+    static @Nullable String draftContent(RequestPermissionRequest request, Path workingDirectory) {
+        Path draft = workingDirectory.resolve(WorkingDirectory.DRAFT).normalize();
         if (
             request.toolCall().rawInput() instanceof Map<?, ?> input &&
             input.size() == 2 &&
             input.get("file_path") instanceof String path &&
             input.get("content") instanceof String content &&
-            workingDirectory.resolve(path).normalize().equals(workingDirectory.resolve(WorkingDirectory.DRAFT))
+            workingDirectory.resolve(path).normalize().equals(draft)
         ) {
             return content;
         }
+        List<ToolCallContent> blocks = request.toolCall().content();
+        List<ToolCallLocation> locations = request.toolCall().locations();
+        if (
+            blocks != null &&
+            blocks.size() == 1 &&
+            blocks.getFirst() instanceof ToolCallDiff diff &&
+            diff.path() != null &&
+            diff.newText() != null &&
+            !diff.newText().isBlank() &&
+            workingDirectory.resolve(diff.path()).normalize().equals(draft) &&
+            (locations == null ||
+                locations.stream().allMatch(l -> l.path() != null && workingDirectory.resolve(l.path()).normalize().equals(draft))) &&
+            (diff.oldText() == null ? !Files.exists(draft) : diff.oldText().equals(currentText(draft)))
+        ) {
+            return diff.newText();
+        }
         return null;
+    }
+
+    /** Claude Code's read-only tools, and the paths in their raw input that must be inside the directory. */
+    private static final Map<String, List<String>> READ_ONLY_TOOLS = Map.of(
+        "Read",
+        List.of("file_path"),
+        "LS",
+        List.of("path"),
+        "Glob",
+        List.of("path", "pattern"),
+        "Grep",
+        List.of("path", "glob")
+    );
+
+    /**
+     * Whether the request only reads inside the conversation's directory, or keeps the agent's task list: a read-only
+     * tool whose every path (a missing one means the directory) is inside it, or {@code TodoWrite}.
+     */
+    static boolean readsInside(RequestPermissionRequest request, Path workingDirectory) {
+        String tool = request.toolCall().name();
+        if ("TodoWrite".equals(tool)) {
+            return true;
+        }
+        List<String> keys = tool == null ? null : READ_ONLY_TOOLS.get(tool);
+        if (keys == null || !(request.toolCall().rawInput() instanceof Map<?, ?> input)) {
+            return false;
+        }
+        Path directory = workingDirectory.toAbsolutePath().normalize();
+        for (String key : keys) {
+            Object value = input.get(key);
+            if (value == null) {
+                continue;
+            }
+            if (!(value instanceof String path) || path.contains("..") || path.startsWith("~")) {
+                return false;
+            }
+            if (!directory.resolve(path).normalize().startsWith(directory)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static @Nullable String currentText(Path file) {
+        try {
+            return Files.isRegularFile(file) ? Files.readString(file) : null;
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     /** The request's description, as text: shown to people, never read by a check. */

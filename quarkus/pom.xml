@@ -17,6 +17,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <quarkus.version>3.40.1</quarkus.version>
         <acp-java-sdk.version>0.83.0-SNAPSHOT</acp-java-sdk.version>
+        <agent-client.version>0.90.0-SNAPSHOT</agent-client.version>
     </properties>
 
     <dependencyManagement>
@@ -43,6 +44,18 @@
             <groupId>com.agentclientprotocol</groupId>
             <artifactId>acp-turn-queue</artifactId>
             <version>${acp-java-sdk.version}</version>
+        </dependency>
+        <!-- Agent Client's ACP route layer: the agent CLI (Claude Code, Codex) is chosen by agent-client.acp.* -->
+        <dependency>
+            <groupId>io.github.markpollack</groupId>
+            <artifactId>agent-client-acp</artifactId>
+            <version>${agent-client.version}</version>
+        </dependency>
+        <!-- Agent Client's Quarkus integration: the AcpRouteSettings bean, read from agent-client.acp.* -->
+        <dependency>
+            <groupId>io.github.markpollack</groupId>
+            <artifactId>agent-client-quarkus</artifactId>
+            <version>${agent-client.version}</version>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>

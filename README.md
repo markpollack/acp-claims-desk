@@ -3,7 +3,7 @@
 A small insurance claims application, the PetClinic for the [ACP Java SDK](https://github.com/agentclientprotocol/java-sdk):
 an adjuster's desk where chat with an agent is central. The same app runs on Spring Boot, Quarkus and Micronaut.
 
-Built on **ACP Java SDK 0.83.0** ·
+Built on **ACP Java SDK 0.83.0** and **Agent Client 0.90.0** ·
 [SDK documentation](https://lab.pollack.ai/docs/acp-java-sdk) ·
 [Tutorial](https://lab.pollack.ai/docs/acp-java-sdk/tutorial) ·
 [ACP inside your application (in-process)](https://lab.pollack.ai/docs/acp-java-sdk/tutorial/42-in-process)
@@ -17,8 +17,8 @@ data only.*
 ## What you'll see
 
 - **A claim with a conversation beside it.** Sign in as bob, an adjuster, open a claim and ask "@agent Is this
-  covered?". Claude Code reads the policy wording and the claim's evidence, and its answer streams into the panel,
-  citing the clauses.
+  covered?". The agent CLI (Claude Code, or Codex) reads the policy wording and the claim's evidence, and its answer
+  streams into the panel, citing the clauses.
 - **People and the agent in one conversation.** On CLM-2026-0005, bob asks "@agent Draft the decision.", allows the
   one file write the draft needs, and the agent asks for a supervisor's approval. Alice, signed in elsewhere, sees her
   bell light up, joins the same conversation and approves or declines.
@@ -29,7 +29,8 @@ data only.*
 How it is put together:
 
 - **ACP stays inside the application.** The browser talks to ordinary REST endpoints; behind them, an in-process ACP
-  client talks to one `@AcpAgent` class, which drives an agent CLI (Claude Code) over stdio.
+  client talks to one `@AcpAgent` class, which drives an agent CLI over ACP. Which CLI is one property:
+  `agent-client.acp.cli`, `claude` (the default) or `codex`.
 - **AI collaborates, code decides.** The agent reads, explains and drafts; an approval is an ordinary service call in
   Java, checked against the person's role and the amount the code computes.
 - **Same code, three frameworks.** The domain, the rules, the conversation and the agent are plain Java, shared by all
@@ -47,10 +48,10 @@ You need:
   React client.
 - **Docker**, running: `compose.yaml` starts PostgreSQL on `127.0.0.1:5432` (stop any local PostgreSQL on that port
   first), and the tests start their own PostgreSQL with Testcontainers.
-- **For the chat: [Claude Code](https://code.claude.com/docs/en/setup), installed and logged in** (run `claude` once),
-  and Node.js 22 or later on the `PATH` for its ACP adapter, which the app starts with `npx`; the build's own Node 24
-  will do. Everything but the chat works without them. Start the app from an ordinary shell, not from inside a Claude
-  Code session (it starts Claude Code itself).
+- **For the chat, one agent CLI, installed and logged in** ([below](#choose-the-agent-cli)):
+  [Claude Code](https://code.claude.com/docs/en/setup) (run `claude` once and log in; the default), or the
+  [Codex CLI](https://developers.openai.com/codex/cli) (run `codex login`). Everything but the chat works without one.
+  Start the app from an ordinary shell, not from inside a Claude Code session (it starts the CLI itself).
 
 Build the Spring Boot app first: it builds the React client, which the Quarkus and Micronaut builds package from
 `target/classes/static`.
@@ -61,7 +62,7 @@ docker compose up -d                       # PostgreSQL first: one server, a dat
 (cd quarkus && ../mvnw verify)             # the Quarkus app and its tests
 (cd micronaut && ../mvnw verify)           # the Micronaut app and its tests
 ./npmw test                                # the React client's tests
-export PATH=$PWD/target/node:$PATH         # Node for Claude Code's ACP adapter
+export PATH=$PWD/target/node:$PATH         # Node, only for the Node.js ACP adapter fallback (below)
 ```
 
 Then start one app (or all three: they use their own databases and ports):
@@ -80,14 +81,46 @@ alice in another (or in a private window).
 Each app loads the same sample data into its own database (`claimsdesk_spring`, `claimsdesk_quarkus`,
 `claimsdesk_micronaut`) as it starts. To start again from the sample data, stop the app, then drop and recreate its
 database: `docker exec claimsdesk-postgres psql -U claimsdesk -d claimsdesk -c 'DROP DATABASE claimsdesk_spring WITH (FORCE)' -c 'CREATE DATABASE claimsdesk_spring'`.
-The tests start PostgreSQL in a container of their own, and a fake agent CLI stands in for Claude Code.
+The tests start PostgreSQL in a container of their own, and a fake agent CLI stands in for the CLI's ACP adapter.
+
+### Choose the agent CLI
+
+The agent CLI is chosen by configuration, with the same properties in all three apps (Spring Boot
+`src/main/resources/config/application.yml`, Quarkus `application.properties`, Micronaut `application.yml`), or on the
+command line:
+
+```bash
+java -Dagent-client.acp.cli=codex -jar target/claimsdesk-0.0.1-SNAPSHOT.jar
+```
+
+| Property | Default | Meaning |
+|---|---|---|
+| `agent-client.acp.cli` | `claude` | `claude` for Claude Code, `codex` for the Codex CLI |
+| `agent-client.acp.routes` | `java-adapter,official-adapter` | how the app reaches the CLI, tried in order |
+
+[Agent Client](https://github.com/markpollack/agent-client)'s ACP route layer (`agent-client-acp`) opens the CLI.
+The `java-adapter` route is Agent Client's ACP adapter in Java, inside the app's JVM; the CLI runs as its own process.
+The `official-adapter` route is the CLI's own Node.js ACP adapter, which the app starts with `npx`: it is the fallback,
+and needs Node.js 22 or later on the `PATH` (the build's Node 24 will do, `export PATH=$PWD/target/node:$PATH`). Set
+`agent-client.acp.routes=official-adapter` to use only it.
+
+Whichever CLI runs, the agent class sets the same three things for each conversation: the claim's instructions, the
+operator's own CLI settings kept out, and the CLI asking before it acts.
+
+- **Claude Code** needs `claude` on the `PATH` and its login. Your own Claude Code settings (`~/.claude`, the
+  project's `CLAUDE.md`) do not apply.
+- **Codex** needs `codex` on the `PATH` and its login (`codex login`, a ChatGPT sign-in will do); the model is your
+  account's default. Codex keeps most of your own configuration out, but your global `~/.codex/AGENTS.md` and your
+  exec-policy rules still apply. Codex cannot draft the decision here yet: when it asks to write a file, the request
+  does not say which file or what it would write, so the app refuses it, as it refuses every request it cannot check.
+  Questions, answers and Stop work as with Claude Code.
 
 ## Same code, three frameworks
 
 [`claims-core/`](claims-core) holds everything the screens need on the server, in plain Java with Jakarta Persistence:
 the entities, data access on `EntityManager` and JPQL, who may see which claim, the approval and the payable maximum,
 the claim's particulars, the conversation and its mention rule, the permission requests and who may answer them, the
-per-person events, and who may sign in. [`claims-agent/`](claims-agent) is the agent class and its Claude Code driver.
+per-person events, and who may sign in. [`claims-agent/`](claims-agent) is the agent class.
 [`ClaimsDeskCore`](claims-core/src/main/java/com/example/claimsdesk/core/ClaimsDeskCore.java) wires it all once; an
 app makes one from its `EntityManager`, a BCrypt check and the agent's ACP client.
 
@@ -149,7 +182,7 @@ person of each request to the agent's handlers, in process.
 Two settings, under `spring.` and `quarkus.` in those two apps: `acp.agent.user-response-timeout`, how long the agent
 waits for a person to answer a permission request (the desk itself shows the request expired after
 `claims-desk.agent.permission-timeout` and answers "cancelled"), and `acp.client.request-timeout`, since opening a
-conversation starts Claude Code, which can take more than the SDK's default minute. Both are set to
+conversation starts the agent CLI, which can take more than the SDK's default minute. Both are set to
 `claims-desk.agent.turn-timeout`.
 
 **Transactions are each framework's own.** Every database read and write the core does happens inside a call an
@@ -174,25 +207,24 @@ people on the claim.
 ```
 browser --REST + server-sent events--> ConversationResource --> ChatService
   --in-process ACP (the SDK's, from configuration)--> ClaimsAgent (@AcpAgent)
-  --ACP over stdio--> Claude Code (@agentclientprotocol/claude-agent-acp)
+  --ACP, through Agent Client's route layer--> the agent CLI (Claude Code or Codex)
 ```
 
-- `POST /api/claims/{id}/conversation` opens the claim's conversation, or joins it, and starts Claude Code for it;
+- `POST /api/claims/{id}/conversation` opens the claim's conversation, or joins it, and starts the agent CLI for it;
   `GET .../events` is its server-sent event stream (`said`, `message`, `tool`, `permission`, `note`, `done`, `failed`),
   which replays the conversation so far to someone who joins; `POST .../messages` sends a message;
   `POST .../cancel` stops the agent's running turn; `POST .../permissions/{requestId}` answers a permission request;
-  `DELETE ...` ends the conversation and stops Claude Code. The browser reads the stream with `fetch`, so it carries the same `Authorization: Bearer` header as every other
+  `DELETE ...` ends the conversation and stops the agent CLI. The browser reads the stream with `fetch`, so it carries the same `Authorization: Bearer` header as every other
   call; the token never goes in a URL.
 - **Stop.** While the agent answers, anyone on the claim can press Stop: the app sends ACP's `session/cancel`, which
-  the agent passes on to Claude Code, a permission request still waiting is cancelled, and the turn ends as stopped
+  the agent passes on to the agent CLI, a permission request still waiting is cancelled, and the turn ends as stopped
   (`done` with stop reason `cancelled`). Messages already waiting behind it still go.
 - [`ClaimsAgent`](claims-agent/src/main/java/com/example/claimsdesk/agent/ClaimsAgent.java) is the agent class. `@NewSession`
   copies the policy wording, the policy's schedule and that claim's files from `domain/` into a new working directory
-  under `target/conversations/` and starts one Claude Code session there; `@Prompt` forwards each prompt and streams
-  Claude Code's updates back; `@CloseSession` and application shutdown stop the CLI. Its `@Prompt` returns a
-  `PromptResponse` rather than the plain `String` an echo agent can return, because it passes on Claude Code's stop
-  reason, `cancelled` included.
-- Claude Code is the agent CLI this version runs; choosing another ACP CLI by configuration is in progress.
+  under `target/conversations/` and opens one session of the configured CLI there, with Agent Client's
+  `AcpRoutes.connect`; `@Prompt` forwards each prompt with the SDK's `AcpForwarder` and streams the CLI's updates
+  back; `@CloseSession` and application shutdown stop the CLI. Its `@Prompt` returns a `PromptResponse` rather than
+  the plain `String` an echo agent can return, because it passes on the CLI's stop reason, `cancelled` included.
 
 ## People and permissions
 
@@ -210,12 +242,13 @@ Five ideas, each in a few classes. Start reading at
    `AcpIdentity`, the sender of each prompt even when it waited behind someone else's turn, and the agent class reads
    the sender's login and roles from it. Each prompt also names its sender as the SDK's `AcpCaller`, which the SDK
    passes on to the permission requests of that turn.
-3. **A permission request reaches the UI.** Claude Code asks over ACP; the agent class passes the request up with the
+3. **A permission request reaches the UI.** The agent CLI asks over ACP; the agent class passes the request up with the
    SDK's `AcpForwarder`, which adds the turn's sender; [`PermissionDesk`](claims-core/src/main/java/com/example/claimsdesk/core/conversation/PermissionDesk.java) shows it
-   in the conversation. The only request anyone can allow is the Write of `decision-draft.md` in the conversation's
-   directory; the server refuses everything else itself, the policy wording and evidence included. Only "Yes, once"
-   and "No" are offered. The first answer from someone who may see the claim decides; it is the SDK's `AcpReply`,
-   completed in that person's own request, so it goes back to Claude Code with its own sender. A second answer, or one
+   in the conversation. The only request anyone can allow is the write of `decision-draft.md` in the conversation's
+   directory, with the content it will write named in the request; the server refuses everything else itself, the
+   policy wording and evidence included, and lets the CLI read files inside the conversation's directory without
+   asking anyone. Only "Yes, once" and "No" are offered. The first answer from someone who may see the claim decides;
+   it is the SDK's `AcpReply`, completed in that person's own request, so it goes back to the CLI with its own sender. A second answer, or one
    for another conversation, is refused.
 4. **Accepting a draft write is not approving the claim.** The allowed draft joins the claim's timeline as an agent
    note, recorded by the allowing person's own request. Approving is a separate request, `POST /api/claims/{id}/approval`, checked by the server
@@ -234,10 +267,10 @@ Who reaches what: **adjusters** reach the claims list and the claim page, the co
 approval, each only for the claims assigned to them, and approve up to $10,000 after the deductible; **supervisors**
 reach every claim; anyone else signed in (the sample `user`) reaches no claim.
 
-Settings, under `claims-desk.agent` in each app's configuration (the same in all three): `command` (the agent CLI and its arguments, by default
-`npx -y @agentclientprotocol/claude-agent-acp@0.110.0`), `setting-sources` (none, so the operator's own Claude Code
-settings do not apply), `permission-mode` (`default`), `work-root`, `domain-dir`, `turn-timeout`, `permission-timeout`
-and `adjuster-limit` (10000).
+Settings, under `claims-desk.agent` in each app's configuration (the same in all three): `work-root`, `domain-dir`,
+`turn-timeout`, `permission-timeout` and `adjuster-limit` (10000); and `adapter-command`, unset, which replaces the
+official adapter's command for the chosen CLI (a locally installed adapter; the tests' fake CLI). The CLI itself is
+chosen under `agent-client.acp` ([above](#choose-the-agent-cli)).
 
 ## The conversation: people, the agent and the approval
 
@@ -248,8 +281,8 @@ Bob asks for the decision on CLM-2026-0005; alice, the supervisor, approves it i
    the mention from the text, never from a flag; a message for the people is shown to everyone at once ("To people
    only") and given to the agent as context at the start of its next turn ("Since your last turn: bob (to people):
    ...").
-2. **The agent asks for the approval itself, over ACP.** The draft ends with one line, `Payable: 37500`. After Claude
-   Code's turn, [`ClaimsAgent`](claims-agent/src/main/java/com/example/claimsdesk/agent/ClaimsAgent.java) reads that
+2. **The agent asks for the approval itself, over ACP.** The draft ends with one line, `Payable: 37500`. After the
+   CLI's turn, [`ClaimsAgent`](claims-agent/src/main/java/com/example/claimsdesk/agent/ClaimsAgent.java) reads that
    line and sends its own `session/request_permission`, "Approve $37,500 for CLM-2026-0005?", with the claim and the
    amount in `_meta` (`claimsdesk.approval`). No tool and no MCP: the request is a proposal.
 3. **Alice is called in.** [`PermissionDesk`](claims-core/src/main/java/com/example/claimsdesk/core/conversation/PermissionDesk.java) holds
@@ -272,9 +305,10 @@ Bob asks for the decision on CLM-2026-0005; alice, the supervisor, approves it i
 This is a sample, not a claims system.
 
 - **No filesystem isolation.** The working directory decides which files are handed to the agent; it does not stop
-  Claude Code reading elsewhere: with the adapter in auto mode it read a file outside it without asking. The server allows only the one
-  draft write, by path; it does not follow symlinks or analyse shell commands, and it refuses every request it does
-  not recognize.
+  the CLI reading elsewhere: with Claude Code's adapter in auto mode it read a file outside it without asking, and
+  Codex runs the commands it considers read-only (`cat`, `ls`, `rg`) without asking, wherever they read. The server
+  allows only the one draft write, by path; it does not follow symlinks or analyse shell commands, and it refuses
+  every request it does not recognize.
 - **Conversations live in memory.** Restarting the app ends them; the `Conversation` rows stay as a record.
 - **One agent process per conversation**, started on demand, and no limit on how many.
 - **Synthetic data only.**

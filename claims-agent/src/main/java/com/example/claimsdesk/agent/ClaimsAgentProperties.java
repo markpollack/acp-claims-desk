@@ -6,18 +6,15 @@ import java.time.Duration;
 import java.util.List;
 
 /**
- * Settings for the agent and the agent CLI it drives. A plain record: each application builds it from its own
- * configuration, under {@code claims-desk.agent.*}.
+ * Settings for the agent. A plain record: each application builds it from its own configuration, under
+ * {@code claims-desk.agent.*}. Which agent CLI the agent opens, and by which route, is Agent Client's configuration,
+ * {@code agent-client.acp.*}.
  *
- * @param command the agent CLI that speaks ACP over stdio, with its arguments
- * @param settingSources the Claude Code setting sources the adapter loads ({@code user}, {@code project},
- *        {@code local}); none by default, so the operator's own Claude Code settings do not apply
- * @param permissionMode the Claude Code permission mode each session is switched to after {@code session/new}
- *        ({@code default}: Claude Code asks before it edits or runs a command). Without it the adapter starts in
- *        {@code auto}, which approves on its own and asks nothing
+ * @param adapterCommand a command that replaces the official ACP adapter's for the chosen CLI on that route: a locally
+ *        installed adapter, or in tests a fake agent CLI that speaks ACP over stdio; empty for the adapter's own
  * @param workRoot where the conversations' working directories are made
  * @param domainDir the policy wording, the policy schedules and the claims' files
- * @param turnTimeout how long a request may take that waits on Claude Code or a person: the agent CLI's own requests
+ * @param turnTimeout how long a request may take that waits on the agent CLI or a person: the agent CLI's own requests
  *        (starting it included), the application's request that opens a conversation, and the agent's wait for the
  *        answer to a permission request (the SDK's user-response timeout)
  * @param permissionTimeout how long a permission request waits for a person before it is cancelled
@@ -25,9 +22,7 @@ import java.util.List;
  *        approval endpoint enforces it
  */
 public record ClaimsAgentProperties(
-    List<String> command,
-    List<String> settingSources,
-    String permissionMode,
+    List<String> adapterCommand,
     Path workRoot,
     Path domainDir,
     Duration turnTimeout,
@@ -35,8 +30,7 @@ public record ClaimsAgentProperties(
     BigDecimal adjusterLimit
 ) {
     public ClaimsAgentProperties {
-        settingSources = settingSources == null ? List.of() : List.copyOf(settingSources);
-        permissionMode = permissionMode == null ? "default" : permissionMode;
+        adapterCommand = adapterCommand == null ? List.of() : List.copyOf(adapterCommand);
         turnTimeout = turnTimeout == null ? Duration.ofMinutes(15) : turnTimeout;
         permissionTimeout = permissionTimeout == null ? Duration.ofMinutes(10) : permissionTimeout;
         adjusterLimit = adjusterLimit == null ? new BigDecimal("10000") : adjusterLimit;

@@ -38,7 +38,7 @@ spring:
           authorities-claim-name: auth
   # The SDK's starter serves the @AcpAgent class in process, to the application's own ACP client. A permission request
   # waits for a person: the desk shows it expired after claims-desk.agent.permission-timeout and answers "cancelled",
-  # within the agent's user-response-timeout. Opening a conversation starts Claude Code, which can take more than the
+  # within the agent's user-response-timeout. Opening a conversation starts the agent CLI, which can take more than the
   # client's default minute.
   acp:
     agent:
@@ -54,17 +54,19 @@ claims-desk:
     base64-secret: YTBkNGUyMGE4ZWQyNWQ3NmQwMzNlOWJjMzQxZmJmMTkwMmI4YWQzODk3ODFiMDAzMzUzZTgxMTk5YThjYmE1NjFiZDY1MzZhMjJmMjBmZjQwN2VkZjk0ZmJjZmNiYTdiMzY0NjM2MDg0MjdmYmEwNjEwMTBjMGYxNjhhMjAyODc=
     token-validity-in-seconds: 86400
     token-validity-in-seconds-for-remember-me: 2592000
-  # The agent: Claude Code through its ACP adapter, over stdio, one process per conversation. The adapter needs
-  # Node.js 22 or later on the PATH and a Claude Code login. The same settings in all three apps.
+  # The agent: one agent CLI session per conversation, chosen under agent-client.acp below. The same settings in all
+  # three apps.
   agent:
-    command:
-      - npx
-      - -y
-      - '@agentclientprotocol/claude-agent-acp@0.110.0'
-    setting-sources: []
-    permission-mode: default
     work-root: target/conversations
     domain-dir: domain
     turn-timeout: 15m
     permission-timeout: 10m
     adjuster-limit: 10000
+
+# The agent CLI, through Agent Client's ACP route layer. The same properties in all three apps. cli: claude or codex.
+# routes, tried in order: java-adapter (Agent Client's Java ACP adapter, in this JVM), official-adapter (the CLI's
+# Node.js ACP adapter, through npx). Claude Code needs its login; Codex needs the Codex CLI's login.
+agent-client:
+  acp:
+    cli: claude
+    routes: java-adapter,official-adapter

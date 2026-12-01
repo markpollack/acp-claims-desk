@@ -24,11 +24,13 @@ import com.agentclientprotocol.sdk.spec.AcpSchema.RequestPermissionResponse;
 import com.agentclientprotocol.sdk.spec.AcpSchema.StopReason;
 import com.agentclientprotocol.sdk.spec.AcpSchema.TextContent;
 import com.example.claimsdesk.agent.Actor;
+import io.github.markpollack.agents.client.acp.AcpRouteSettings;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
@@ -54,6 +56,11 @@ class ClaimsAgentTest {
         FakeAgentCli.class.getName()
     );
 
+    /** Claude Code's official adapter route, whose command the fake CLI replaces, as each app's test configuration has it. */
+    static final AcpRouteSettings ROUTES = AcpRouteSettings.from(name ->
+        Optional.ofNullable(Map.of("agent-client.acp.cli", "claude", "agent-client.acp.routes", "official-adapter").get(name))
+    );
+
     /** The sample domain folder, at the project root: each app's build runs this test from its own folder. */
     static final Path DOMAIN = Files.isDirectory(Path.of("domain")) ? Path.of("domain") : Path.of("../domain");
 
@@ -70,18 +77,9 @@ class ClaimsAgentTest {
 
     @BeforeEach
     void start() {
-        var properties = new ClaimsAgentProperties(
-            FAKE_CLI,
-            List.of(),
-            null,
-            workRoot,
-            DOMAIN,
-            Duration.ofMinutes(1),
-            null,
-            null
-        );
+        var properties = new ClaimsAgentProperties(FAKE_CLI, workRoot, DOMAIN, Duration.ofMinutes(1), null, null);
         var pair = InMemoryTransportPair.create();
-        claimsAgent = new ClaimsAgent(properties);
+        claimsAgent = new ClaimsAgent(properties, ROUTES);
         agent = AcpAgentSupport.create(claimsAgent).transport(pair.agentTransport()).build();
         agent.start();
         client = AcpClient.sync(pair.clientTransport())

@@ -26,7 +26,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The rule that makes "same code, three frameworks" true: the shared core ({@code claims-core/}) and the agent
- * ({@code claims-agent/}) are plain Java. They use Java, the ACP SDK (and the Reactor types of its API), Jakarta Persistence and Bean Validation, SLF4J,
+ * ({@code claims-agent/}) are plain Java. They use Java, the ACP SDK (and the Reactor types of its API), Agent Client's ACP
+ * route layer (plain Java too), Jakarta Persistence and Bean Validation, SLF4J,
  * Jackson's annotations and JSpecify, and nothing from Spring, Quarkus, Micronaut, Jakarta CDI or inject, servlets or
  * JAX-RS; they carry no dependency-injection or framework annotation. Each application wires them in its own
  * configuration. This test is compiled into every application's build, so each one checks it.
@@ -68,6 +69,8 @@ class CoreIsFrameworkFreeTest {
         "com.example.claimsdesk.core..",
         "com.example.claimsdesk.agent..",
         "com.agentclientprotocol..",
+        // Agent Client's ACP route layer: which agent CLI, by which route
+        "io.github.markpollack.agents.client.acp..",
         // the ACP SDK's own API returns Reactor types
         "reactor.core..",
         "jakarta.persistence..",

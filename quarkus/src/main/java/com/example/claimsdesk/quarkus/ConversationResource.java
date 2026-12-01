@@ -55,7 +55,7 @@ public class ConversationResource {
         this.transactions = transactions;
     }
 
-    /** Opening the claim's first conversation starts Claude Code, inside this transaction: it may take a while. */
+    /** Opening the claim's first conversation starts the agent CLI, inside this transaction: it may take a while. */
     @POST
     @Transactional
     @TransactionConfiguration(timeout = 300)

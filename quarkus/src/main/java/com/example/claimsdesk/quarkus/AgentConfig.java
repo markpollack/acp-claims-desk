@@ -11,11 +11,7 @@ import java.util.Optional;
 /** The agent's settings, {@code claims-desk.agent.*}, as Quarkus reads them; unset ones take the record's defaults. */
 @ConfigMapping(prefix = "claims-desk.agent")
 interface AgentConfig {
-    List<String> command();
-
-    Optional<List<String>> settingSources();
-
-    Optional<String> permissionMode();
+    Optional<List<String>> adapterCommand();
 
     String workRoot();
 
@@ -29,9 +25,7 @@ interface AgentConfig {
 
     default ClaimsAgentProperties toProperties() {
         return new ClaimsAgentProperties(
-            command(),
-            settingSources().orElse(null),
-            permissionMode().orElse(null),
+            adapterCommand().orElse(null),
             Path.of(workRoot()),
             Path.of(domainDir()),
             turnTimeout().orElse(null),

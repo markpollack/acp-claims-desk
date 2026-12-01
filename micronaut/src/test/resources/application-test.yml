@@ -1,5 +1,5 @@
 # The tests: PostgreSQL in a container (ConversationControllerTest gives its address), compact JSON, and a fake agent
-# CLI that speaks ACP over stdio in place of Claude Code.
+# CLI that speaks ACP over stdio in place of the agent CLI's official adapter.
 micronaut:
   server:
     port: -1
@@ -8,7 +8,7 @@ jackson:
     INDENT_OUTPUT: false
 claims-desk:
   agent:
-    command:
+    adapter-command:
       - ${java.home}/bin/java
       - -Dlogback.configurationFile=fake-agent-logback.xml
       - -Dclaimsdesk.fake-agent-cli=true
@@ -17,3 +17,7 @@ claims-desk:
       - com.example.claimsdesk.agent.FakeAgentCli
     work-root: target/test-conversations
     turn-timeout: 1m
+agent-client:
+  acp:
+    cli: claude
+    routes: official-adapter

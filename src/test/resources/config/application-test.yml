@@ -1,5 +1,5 @@
 # The tests: PostgreSQL in a container (PostgresTestcontainer), no sample data (each test makes its own), and a fake
-# agent CLI that speaks ACP over stdio in place of Claude Code.
+# agent CLI that speaks ACP over stdio in place of the agent CLI's official adapter.
 spring:
   liquibase:
     contexts: test
@@ -10,7 +10,7 @@ spring:
 
 claims-desk:
   agent:
-    command:
+    adapter-command:
       - ${java.home}/bin/java
       - -Dlogback.configurationFile=fake-agent-logback.xml
       - -Dclaimsdesk.fake-agent-cli=true
@@ -20,3 +20,8 @@ claims-desk:
     work-root: target/test-conversations
     turn-timeout: 1m
     permission-timeout: 30s
+
+agent-client:
+  acp:
+    cli: claude
+    routes: official-adapter

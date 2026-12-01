@@ -69,7 +69,7 @@ class ChatServiceCancelTest {
 
     @BeforeEach
     void start() {
-        var properties = new ClaimsAgentProperties(List.of("none"), null, null, workRoot, workRoot, null, null, null);
+        var properties = new ClaimsAgentProperties(null, workRoot, workRoot, null, null, null);
         Claim claim = new Claim()
             .id(CLAIM)
             .claimNumber("CLM-2026-0005")
@@ -221,7 +221,7 @@ class ChatServiceCancelTest {
         return context.isCancelled() ? PromptResponse.cancelled() : PromptResponse.endTurn();
     }
 
-    /** Claude Code's Write of the decision draft in the conversation's directory, the request the desk asks people. */
+    /** The agent CLI's Write of the decision draft in the conversation's directory, the request the desk asks people. */
     private static RequestPermissionRequest writeDraft(String sessionId) {
         String file = Path.of(sessionId).resolve(WorkingDirectory.DRAFT).toString();
         var toolCall = new ToolCallUpdate(
