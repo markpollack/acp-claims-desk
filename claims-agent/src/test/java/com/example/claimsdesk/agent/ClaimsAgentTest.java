@@ -6,6 +6,7 @@ import com.agentclientprotocol.sdk.agent.support.AcpAgentSupport;
 import com.agentclientprotocol.sdk.agent.transport.InMemoryTransportPair;
 import com.agentclientprotocol.sdk.client.AcpClient;
 import com.agentclientprotocol.sdk.client.AcpSyncClient;
+import com.agentclientprotocol.sdk.spec.AcpCaller;
 import com.agentclientprotocol.sdk.spec.AcpSchema.AgentMessageChunk;
 import com.agentclientprotocol.sdk.spec.AcpSchema.CloseSessionRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.NewSessionRequest;
@@ -67,7 +68,7 @@ class ClaimsAgentTest {
         );
         var pair = InMemoryTransportPair.create();
         claimsAgent = new ClaimsAgent(properties);
-        agent = AcpAgentSupport.create(claimsAgent).transport(pair.agentTransport()).argumentResolver(new ActorResolver()).build();
+        agent = AcpAgentSupport.create(claimsAgent).transport(pair.agentTransport()).build();
         agent.start();
         client = AcpClient.sync(pair.clientTransport())
             .sessionUpdateHandler(notification -> {
@@ -78,7 +79,7 @@ class ClaimsAgentTest {
             .requestPermissionHandler(request -> {
                 permissionsAsked.add(request);
                 String option = ClaimsMeta.approval(request.meta()) != null ? ClaimsAgent.APPROVE : "once";
-                return new RequestPermissionResponse(new PermissionSelected(option), ClaimsMeta.from(alice()));
+                return new RequestPermissionResponse(new PermissionSelected(option), alice().toCaller().addToMeta(null));
             })
             .build();
         client.initialize();
@@ -93,8 +94,8 @@ class ClaimsAgentTest {
 
     @Test
     void metaArrivesIntactAtTheHandlersOnSessionNewAndPrompt() {
-        Map<String, Object> sessionMeta = session(bob());
-        Map<String, Object> promptMeta = ClaimsMeta.from(alice());
+        Map<String, Object> sessionMeta = session();
+        Map<String, Object> promptMeta = alice().toCaller().addToMeta(null);
 
         String sessionId = client
             .newSession(new NewSessionRequest(workRoot.resolve("c1").toString(), List.of(), null, sessionMeta))
@@ -112,8 +113,8 @@ class ClaimsAgentTest {
     @Test
     void theWorkingDirectoryHoldsThePolicyWordingThePolicysScheduleAndThatClaimsFilesOnly() throws Exception {
         Path cwd = workRoot.resolve("c2");
-        String sessionId = client.newSession(new NewSessionRequest(cwd.toString(), List.of(), null, session(bob()))).sessionId();
-        client.prompt(new PromptRequest(sessionId, List.of(new TextContent("What do you have?")), ClaimsMeta.from(bob())));
+        String sessionId = client.newSession(new NewSessionRequest(cwd.toString(), List.of(), null, session())).sessionId();
+        client.prompt(new PromptRequest(sessionId, List.of(new TextContent("What do you have?")), from(bob())));
 
         try (Stream<Path> files = Files.list(cwd); Stream<Path> claimFiles = Files.list(DOMAIN.resolve("claims/CLM-2026-0001"))) {
             List<String> expected = Stream.concat(
@@ -132,44 +133,44 @@ class ClaimsAgentTest {
     @Test
     void aPermissionRequestCarriesTheTurnsSenderAndItsAnswerCarriesTheAnswerersAllTheWayToTheCli() {
         String sessionId = client
-            .newSession(new NewSessionRequest(workRoot.resolve("c3").toString(), List.of(), null, session(bob())))
+            .newSession(new NewSessionRequest(workRoot.resolve("c3").toString(), List.of(), null, session()))
             .sessionId();
-        client.prompt(new PromptRequest(sessionId, List.of(new TextContent("Please write decision-draft.md")), ClaimsMeta.from(bob())));
+        client.prompt(new PromptRequest(sessionId, List.of(new TextContent("Please write decision-draft.md")), from(bob())));
 
         assertThat(permissionsAsked)
             .singleElement()
-            .satisfies(request -> assertThat(ClaimsMeta.actor(request.meta())).isEqualTo(bob()));
+            .satisfies(request -> assertThat(caller(request.meta())).isEqualTo(bob()));
         assertThat(text()).contains("Sender: bob.").contains("Write once by alice.");
-        assertThat(chunks.getLast().meta()).containsEntry("permission/answer", ClaimsMeta.from(alice()));
+        assertThat(chunks.getLast().meta()).containsEntry("permission/answer", alice().toCaller().addToMeta(null));
     }
 
     @Test
     void aDraftEndingWithAPayableLineMakesTheAgentAskForApprovalOnceAndSayWhatThePersonAnswered() {
         String sessionId = client
-            .newSession(new NewSessionRequest(workRoot.resolve("c6").toString(), List.of(), null, session(bob())))
+            .newSession(new NewSessionRequest(workRoot.resolve("c6").toString(), List.of(), null, session()))
             .sessionId();
-        client.prompt(new PromptRequest(sessionId, List.of(new TextContent("write decision-draft.md payable 37500")), ClaimsMeta.from(bob())));
+        client.prompt(new PromptRequest(sessionId, List.of(new TextContent("write decision-draft.md payable 37500")), from(bob())));
 
         assertThat(permissionsAsked).hasSize(2);
         RequestPermissionRequest approval = permissionsAsked.get(1);
         assertThat(ClaimsMeta.approval(approval.meta())).isEqualTo(new ClaimsMeta.Approval("CLM-2026-0001", "37500"));
-        assertThat(ClaimsMeta.actor(approval.meta())).as("asked in bob's turn").isEqualTo(bob());
+        assertThat(caller(approval.meta())).as("asked in bob's turn").isEqualTo(bob());
         assertThat(approval.toolCall().title()).isEqualTo("Approve $37,500 for CLM-2026-0001?");
         assertThat(approval.options())
             .extracting(PermissionOption::kind)
             .containsExactly(PermissionOptionKind.ALLOW_ONCE, PermissionOptionKind.REJECT_ONCE);
         assertThat(text()).endsWith("Alice approved $37,500, and it's recorded on the claim.");
 
-        client.prompt(new PromptRequest(sessionId, List.of(new TextContent("Anything else?")), ClaimsMeta.from(bob())));
+        client.prompt(new PromptRequest(sessionId, List.of(new TextContent("Anything else?")), from(bob())));
         assertThat(permissionsAsked).as("the same draft is not asked about again").hasSize(2);
     }
 
     @Test
     void aDraftWithoutAPayableLineAsksForNoApproval() {
         String sessionId = client
-            .newSession(new NewSessionRequest(workRoot.resolve("c7").toString(), List.of(), null, session(bob())))
+            .newSession(new NewSessionRequest(workRoot.resolve("c7").toString(), List.of(), null, session()))
             .sessionId();
-        client.prompt(new PromptRequest(sessionId, List.of(new TextContent("write decision-draft.md")), ClaimsMeta.from(bob())));
+        client.prompt(new PromptRequest(sessionId, List.of(new TextContent("write decision-draft.md")), from(bob())));
 
         assertThat(permissionsAsked).singleElement().satisfies(request -> assertThat(ClaimsMeta.approval(request.meta())).isNull());
     }
@@ -177,7 +178,7 @@ class ClaimsAgentTest {
     @Test
     void closingTheSessionStopsTheCli() {
         String sessionId = client
-            .newSession(new NewSessionRequest(workRoot.resolve("c4").toString(), List.of(), null, session(bob())))
+            .newSession(new NewSessionRequest(workRoot.resolve("c4").toString(), List.of(), null, session()))
             .sessionId();
         assertThat(fakeClis()).isEqualTo(1);
 
@@ -188,12 +189,20 @@ class ClaimsAgentTest {
 
     @Test
     void aSessionWithoutAClaimNumberIsRefused() {
-        var request = new NewSessionRequest(workRoot.resolve("c5").toString(), List.of(), null, ClaimsMeta.from(bob()));
+        var request = new NewSessionRequest(workRoot.resolve("c5").toString(), List.of(), null, bob().toCaller().addToMeta(null));
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> client.newSession(request)).hasMessageContaining(ClaimsMeta.CLAIM);
     }
 
-    private static Map<String, Object> session(Actor actor) {
-        return ClaimsMeta.forSession("CLM-2026-0001", "HG-204871", "5705", actor);
+    private static Map<String, Object> session() {
+        return ClaimsMeta.forSession("CLM-2026-0001", "HG-204871", "5705");
+    }
+
+    private static Map<String, Object> from(Actor actor) {
+        return actor.toCaller().addToMeta(null);
+    }
+
+    private static Actor caller(Map<String, Object> meta) {
+        return Actor.of(AcpCaller.fromMeta(meta).orElseThrow());
     }
 
     private static Actor bob() {

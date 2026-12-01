@@ -5,7 +5,8 @@ import com.agentclientprotocol.sdk.client.AcpClient;
 import com.agentclientprotocol.sdk.client.AcpSyncClient;
 import com.agentclientprotocol.sdk.client.transport.AgentParameters;
 import com.agentclientprotocol.sdk.client.transport.StdioAcpClientTransport;
-import com.agentclientprotocol.sdk.spec.AcpSchema.CancelNotification;
+import com.agentclientprotocol.sdk.forward.AcpForwarder;
+import com.agentclientprotocol.sdk.spec.AcpCaller;
 import com.agentclientprotocol.sdk.spec.AcpSchema.ContentBlock;
 import com.agentclientprotocol.sdk.spec.AcpSchema.NewSessionRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.PermissionSelected;
@@ -13,7 +14,6 @@ import com.agentclientprotocol.sdk.spec.AcpSchema.PromptRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.PromptResponse;
 import com.agentclientprotocol.sdk.spec.AcpSchema.RequestPermissionRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.RequestPermissionResponse;
-import com.agentclientprotocol.sdk.spec.AcpSchema.SessionNotification;
 import com.agentclientprotocol.sdk.spec.AcpSchema.SetSessionModeRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.TextContent;
 import java.nio.file.Path;
@@ -22,33 +22,34 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * One Claude Code process, through its ACP adapter over stdio, with one session in one conversation's working
- * directory. The agent class is Claude Code's ACP client: a prompt goes down to Claude Code, and Claude Code's session
- * updates and permission requests go back up through the context of the prompt turn they belong to. A permission
- * request goes up with the turn's sender in {@code _meta}; the answer comes back with the sender of the answer, and
- * goes down to Claude Code as it is.
+ * directory. The agent class is Claude Code's ACP client, and the SDK's {@link AcpForwarder} joins the two: during a
+ * prompt turn, Claude Code's session updates and permission requests go up through the turn they belong to, a
+ * permission request with the turn's caller, and the answer comes back down with the caller of the person who
+ * answered. Cancelling the turn cancels Claude Code's.
  */
 final class ClaudeCode implements AutoCloseable {
 
     private static final Logger LOG = LoggerFactory.getLogger(ClaudeCode.class);
 
+    private final AcpForwarder forwarder = AcpForwarder.create();
     private final AcpSyncClient client;
-    private volatile @Nullable SyncPromptContext turn;
-    private volatile @Nullable Actor turnActor;
     private @Nullable String sessionId;
 
     private ClaudeCode(ClaimsAgentProperties properties) {
         List<String> command = properties.command();
         AgentParameters cli = AgentParameters.builder(command.get(0)).args(command.subList(1, command.size())).build();
+        Function<RequestPermissionRequest, RequestPermissionResponse> forward = forwarder.syncRequestPermissionHandler();
         this.client = AcpClient.sync(new StdioAcpClientTransport(cli))
             .requestTimeout(properties.turnTimeout())
-            .sessionUpdateHandler(this::update)
-            .requestPermissionHandler(this::requestPermission)
+            .sessionUpdateHandler(forwarder.syncSessionUpdateHandler())
+            .requestPermissionHandler(request -> requestPermission(request, forward))
             .build();
     }
 
@@ -84,41 +85,29 @@ final class ClaudeCode implements AutoCloseable {
      * once its turn has ended.
      */
     PromptResponse prompt(PromptRequest request, Actor actor, SyncPromptContext context) {
-        this.turn = context;
-        this.turnActor = actor;
-        context.onCancel(() -> client.async().cancel(new CancelNotification(sessionId())).subscribe());
         List<ContentBlock> prompt = new ArrayList<>();
         prompt.add(new TextContent("From " + actor.login() + " " + actor.authorities() + ":"));
         prompt.addAll(request.prompt());
-        try {
-            return client.prompt(new PromptRequest(sessionId(), prompt, request.meta()));
-        } finally {
-            this.turn = null;
-            this.turnActor = null;
-        }
+        return forwarder.forward(context, client, new PromptRequest(sessionId(), prompt, request.meta()));
     }
 
-    private void update(SessionNotification notification) {
-        SyncPromptContext context = turn;
-        if (context != null) {
-            context.sendSessionUpdate(notification.update());
-        }
-    }
-
-    private RequestPermissionResponse requestPermission(RequestPermissionRequest request) {
-        SyncPromptContext context = turn;
-        if (context == null) {
-            throw new IllegalStateException("Claude Code asked for permission outside a prompt turn");
-        }
+    /** Forwards Claude Code's permission request up, never as an approval request: only the agent class asks those. */
+    private static RequestPermissionResponse requestPermission(
+        RequestPermissionRequest request,
+        Function<RequestPermissionRequest, RequestPermissionResponse> forward
+    ) {
         LOG.info("Claude Code asks permission for {}", request.toolCall().title());
-        Map<String, Object> meta = new HashMap<>(request.meta() == null ? Map.of() : request.meta());
-        meta.remove(ClaimsMeta.APPROVAL); // only the agent class asks for an approval, never Claude Code
-        meta.putAll(ClaimsMeta.from(Objects.requireNonNull(turnActor)));
-        var upstream = new RequestPermissionRequest(request.sessionId(), request.toolCall(), request.options(), meta);
-        RequestPermissionResponse answer = context.client().requestPermission(upstream);
-        Actor answeredBy = ClaimsMeta.actor(answer.meta());
+        Map<String, Object> meta = request.meta();
+        if (meta != null && meta.containsKey(ClaimsMeta.APPROVAL)) {
+            meta = new HashMap<>(meta);
+            meta.remove(ClaimsMeta.APPROVAL);
+        }
+        RequestPermissionResponse answer = forward.apply(
+            new RequestPermissionRequest(request.sessionId(), request.toolCall(), request.options(), meta)
+        );
         String option = answer.outcome() instanceof PermissionSelected selected ? selected.optionId() : "cancelled";
-        LOG.info("Permission for {}: {} by {}", request.toolCall().title(), option, answeredBy == null ? "nobody" : answeredBy.login());
+        String answeredBy = AcpCaller.fromMeta(answer.meta()).map(AcpCaller::id).orElse("nobody");
+        LOG.info("Permission for {}: {} by {}", request.toolCall().title(), option, answeredBy);
         return answer;
     }
 

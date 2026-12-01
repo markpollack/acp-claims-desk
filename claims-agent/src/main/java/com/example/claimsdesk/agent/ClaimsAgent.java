@@ -8,6 +8,8 @@ import com.agentclientprotocol.sdk.annotation.Prompt;
 import com.agentclientprotocol.sdk.annotation.SessionId;
 import com.agentclientprotocol.sdk.error.AcpErrorCodes;
 import com.agentclientprotocol.sdk.error.AcpProtocolException;
+import com.agentclientprotocol.sdk.identity.AcpIdentity;
+import com.agentclientprotocol.sdk.spec.AcpCaller;
 import com.agentclientprotocol.sdk.spec.AcpSchema.CloseSessionResponse;
 import com.agentclientprotocol.sdk.spec.AcpSchema.NewSessionRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.NewSessionResponse;
@@ -37,6 +39,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -47,8 +50,9 @@ import org.slf4j.LoggerFactory;
  * claim's files) and starts a Claude Code session there. Each prompt goes to that Claude Code session, and its
  * updates, tool calls and permission requests come back through the prompt's context.
  *
- * <p>Who is asking travels in {@code _meta}. A handler that declares an {@link Actor} parameter gets the sender of
- * the request it is handling ({@link ActorResolver}), so in a shared conversation each prompt has its own sender.
+ * <p>Who is asking: the SDK hands each handler the signed-in user the application's framework authenticated
+ * ({@link AcpIdentity}), and each prompt names its sender, with their roles, as its {@link AcpCaller}
+ * ({@link Actor#toCaller()}), so in a shared conversation each prompt has its own sender.
  *
  * <p>The agent never approves. When Claude Code's turn has written a new decision draft that ends with a
  * {@code Payable: <amount>} line, this class asks the people in the conversation, with its own ACP permission request
@@ -75,11 +79,11 @@ public class ClaimsAgent implements AutoCloseable {
     }
 
     @NewSession
-    public NewSessionResponse newSession(NewSessionRequest request, Actor actor) {
+    public NewSessionResponse newSession(NewSessionRequest request, @Nullable AcpIdentity identity) {
         String claimNumber = ClaimsMeta.claimNumber(request.meta());
         String policyNumber = ClaimsMeta.policyNumber(request.meta());
         String payableMaximum = ClaimsMeta.payableMaximum(request.meta());
-        LOG.info("New conversation about {} for {}", claimNumber, actor.login());
+        LOG.info("New conversation about {} for {}", claimNumber, identity == null ? "nobody signed in" : identity.subject());
         Path workingDirectory = WorkingDirectory.prepare(Path.of(request.cwd()), properties.domainDir(), claimNumber, policyNumber);
         ClaudeCode claudeCode = ClaudeCode.start(properties, workingDirectory, instructions(claimNumber, payableMaximum), request.meta());
         conversations.put(claudeCode.sessionId(), new Conversation(claudeCode, workingDirectory, claimNumber, new AtomicReference<>()));
@@ -87,13 +91,17 @@ public class ClaimsAgent implements AutoCloseable {
     }
 
     @Prompt
-    public PromptResponse prompt(PromptRequest request, Actor actor, SyncPromptContext context) {
+    public PromptResponse prompt(PromptRequest request, @Nullable AcpCaller caller, SyncPromptContext context) {
+        if (caller == null) {
+            throw new AcpProtocolException(AcpErrorCodes.INVALID_PARAMS, "The prompt needs a caller in _meta." + AcpCaller.META_KEY);
+        }
+        Actor actor = Actor.of(caller);
         LOG.info("Prompt in {} from {}", context.getSessionId(), actor.login());
         Conversation conversation = conversation(context.getSessionId());
         PromptResponse response = conversation.claudeCode().prompt(request, actor, context);
         if (StopReason.END_TURN.equals(response.stopReason())) {
             newDraftPayable(conversation).ifPresent(amount ->
-                askForApproval(new ClaimsMeta.Approval(conversation.claimNumber(), amount), actor, context)
+                askForApproval(new ClaimsMeta.Approval(conversation.claimNumber(), amount), context)
             );
         }
         return response;
@@ -146,11 +154,11 @@ public class ClaimsAgent implements AutoCloseable {
     }
 
     /**
-     * Asks the people in the conversation to approve the draft's amount, with the turn's sender in {@code _meta}, and
-     * says in the conversation what became of it. The answer only tells the agent the outcome: the application has
-     * already recorded the decision, under the person who answered, before it answers "approve".
+     * Asks the people in the conversation to approve the draft's amount (the SDK adds the turn's caller), and says in
+     * the conversation what became of it. The answer only tells the agent the outcome and who answered: the
+     * application has already recorded the decision, under the person who answered, before it answers "approve".
      */
-    private static void askForApproval(ClaimsMeta.Approval approval, Actor actor, SyncPromptContext context) {
+    private static void askForApproval(ClaimsMeta.Approval approval, SyncPromptContext context) {
         String dollars = "$" + "%,.0f".formatted(new BigDecimal(approval.amount()));
         String title = "Approve " + dollars + " for " + approval.claimNumber() + "?";
         var description = new TextContent(
@@ -179,7 +187,7 @@ public class ClaimsAgent implements AutoCloseable {
             RequestPermissionResponse answer = context
                 .client()
                 .requestPermission(
-                    new RequestPermissionRequest(context.getSessionId(), toolCall, options, ClaimsMeta.forApproval(approval, actor))
+                    new RequestPermissionRequest(context.getSessionId(), toolCall, options, ClaimsMeta.forApproval(approval))
                 );
             outcome = outcome(answer, dollars);
         } catch (RuntimeException e) {
@@ -193,11 +201,11 @@ public class ClaimsAgent implements AutoCloseable {
         if (!(answer.outcome() instanceof PermissionSelected selected)) {
             return "No one answered the approval request.";
         }
-        Actor answeredBy = ClaimsMeta.actor(answer.meta());
+        String answeredBy = AcpCaller.fromMeta(answer.meta()).map(AcpCaller::id).orElse(null);
         if (answeredBy == null) {
             return "The approval was declined.";
         }
-        String name = answeredBy.login().substring(0, 1).toUpperCase() + answeredBy.login().substring(1);
+        String name = answeredBy.substring(0, 1).toUpperCase() + answeredBy.substring(1);
         return APPROVE.equals(selected.optionId())
             ? name + " approved " + dollars + ", and it's recorded on the claim."
             : name + " declined the approval; nothing is recorded.";

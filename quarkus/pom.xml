@@ -16,7 +16,7 @@
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <quarkus.version>3.40.1</quarkus.version>
-        <acp-java-sdk.version>0.82.0</acp-java-sdk.version>
+        <acp-java-sdk.version>0.83.0-SNAPSHOT</acp-java-sdk.version>
     </properties>
 
     <dependencyManagement>
@@ -36,6 +36,12 @@
         <dependency>
             <groupId>com.agentclientprotocol</groupId>
             <artifactId>acp-quarkus</artifactId>
+            <version>${acp-java-sdk.version}</version>
+        </dependency>
+        <!-- The SDK's turn queue: several people's prompts to one conversation wait their turn -->
+        <dependency>
+            <groupId>com.agentclientprotocol</groupId>
+            <artifactId>acp-turn-queue</artifactId>
             <version>${acp-java-sdk.version}</version>
         </dependency>
         <dependency>

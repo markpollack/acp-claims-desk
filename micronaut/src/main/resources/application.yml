@@ -105,12 +105,14 @@ claims-desk:
     domain-dir: ../domain
     turn-timeout: 15m
 
-# The SDK's integration serves the @AcpAgent class in process, to the application's own ACP client. A request may take
-# a whole turn, with a person answering a permission request on the way.
+# The SDK's integration serves the @AcpAgent class in process, to the application's own ACP client. A permission
+# request waits for a person: the desk shows it expired after claims-desk.agent.permission-timeout and answers
+# "cancelled", within the agent's user-response-timeout. Opening a conversation starts Claude Code, which can take more
+# than the client's default minute.
 acp:
   agent:
     transport:
       type: in-process
-    request-timeout: ${claims-desk.agent.turn-timeout}
+    user-response-timeout: ${claims-desk.agent.turn-timeout}
   client:
     request-timeout: ${claims-desk.agent.turn-timeout}

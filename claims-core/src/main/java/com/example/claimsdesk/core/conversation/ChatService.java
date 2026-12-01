@@ -1,10 +1,14 @@
 package com.example.claimsdesk.core.conversation;
 
 import com.agentclientprotocol.sdk.client.AcpSyncClient;
+import com.agentclientprotocol.sdk.client.queue.AcpTurnQueue;
+import com.agentclientprotocol.sdk.client.queue.QueuedTurn;
+import com.agentclientprotocol.sdk.spec.AcpCaller;
 import com.agentclientprotocol.sdk.spec.AcpSchema.CloseSessionRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.ContentBlock;
 import com.agentclientprotocol.sdk.spec.AcpSchema.NewSessionRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.PromptRequest;
+import com.agentclientprotocol.sdk.spec.AcpSchema.PromptResponse;
 import com.agentclientprotocol.sdk.spec.AcpSchema.TextContent;
 import com.example.claimsdesk.agent.Actor;
 import com.example.claimsdesk.agent.ClaimsAgentProperties;
@@ -25,19 +29,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Chat with the agent about a claim: one conversation per claim, shared by everyone who may see the claim (its
  * adjuster, and a supervisor who joins). It talks to the agent through the in-process ACP client.
  *
  * <p>The mention decides: a message goes to the agent if and only if its text mentions {@code @agent}, whether one
- * person or several are in the conversation. Messages for the agent queue, one turn at a time, and each prompt carries
- * its own sender in {@code _meta}, taken from the server's authenticated principal. Any other message is for the
+ * person or several are in the conversation. Messages for the agent queue, one turn at a time, in the SDK's
+ * {@link AcpTurnQueue}, and each prompt carries its own sender as its {@link AcpCaller}, taken from the server's
+ * authenticated principal ({@link Actor#toCaller()}). Any other message is for the
  * people only and starts no turn: everyone sees it, and the agent is given it, as context, at the start of its next
  * turn. When a person allows the agent to write the decision draft, the draft joins the claim's timeline: a note, not
  * an approval ({@link PermissionDesk#answer}).
@@ -53,16 +60,16 @@ public class ChatService {
     private static final Pattern LEADING_MENTION = Pattern.compile("(?i)^\\s*@agent\\b[\\s,:]*");
 
     /**
-     * An open conversation: its record, its ACP session and directory, its queue of turns, and what people said to each
-     * other since the agent's last turn.
+     * An open conversation: its record, its ACP session and directory, what people said to each other since the agent's
+     * last turn, and the end of what its turns have shown so far (each turn's message, then its end, in turn order).
      */
     public record OpenConversation(
         Long conversationId,
         Long claimId,
         String sessionId,
         Path workingDirectory,
-        ExecutorService turns,
-        List<String> saidToPeople
+        List<String> saidToPeople,
+        AtomicReference<CompletableFuture<Void>> shown
     ) {}
 
     private final Supplier<AcpSyncClient> agent;
@@ -75,6 +82,7 @@ public class ChatService {
     private final UserRepository userRepository;
     private final ClaimsAgentProperties properties;
     private final Map<Long, CompletableFuture<OpenConversation>> open = new ConcurrentHashMap<>();
+    private volatile @Nullable AcpTurnQueue turns;
 
     public ChatService(
         Supplier<AcpSyncClient> agent,
@@ -108,7 +116,7 @@ public class ChatService {
             conversation = existing.join();
         } else {
             try {
-                conversation = start(claim, actor);
+                conversation = start(claim);
                 started.complete(conversation);
             } catch (RuntimeException e) {
                 open.remove(claimId);
@@ -149,16 +157,57 @@ public class ChatService {
             }
             return;
         }
-        conversation.turns().execute(() -> {
-            events.said(sessionId, actor.login(), text, true);
-            String forAgent = LEADING_MENTION.matcher(text).replaceFirst("");
-            var request = new PromptRequest(sessionId, prompt(conversation, forAgent.isBlank() ? text : forAgent), ClaimsMeta.from(actor));
+        AcpCaller caller = actor.toCaller();
+        String forAgent = LEADING_MENTION.matcher(text).replaceFirst("");
+        synchronized (conversation.shown()) {
+            // The queue starts a turn before it hands back the answer of the one before; the conversation shows each
+            // turn's message once the turn starts and the turn before it has been shown ending, as it always did.
+            AtomicBoolean began = new AtomicBoolean();
+            CompletableFuture<Void> started = new CompletableFuture<>();
+            CompletableFuture<PromptResponse> answered = new CompletableFuture<>();
+            conversation
+                .shown()
+                .set(
+                    conversation
+                        .shown()
+                        .get()
+                        .thenCompose(shownBefore -> started)
+                        .thenRun(() -> events.said(sessionId, actor.login(), text, true))
+                        .thenCompose(said -> answered)
+                        .handle((response, error) -> {
+                            if (error == null) {
+                                events.done(sessionId, response.stopReason().value());
+                            } else if (began.get()) {
+                                events.failed(sessionId, cause(error).getMessage());
+                            }
+                            return null;
+                        })
+                );
+            QueuedTurn turn;
             try {
-                events.done(sessionId, agent.get().prompt(request).stopReason().value());
+                turn = turns()
+                    .submit(sessionId, caller, () -> {
+                        var request = new PromptRequest(sessionId, prompt(conversation, forAgent.isBlank() ? text : forAgent), caller.addToMeta(null));
+                        began.set(true);
+                        started.complete(null);
+                        return request;
+                    });
             } catch (RuntimeException e) {
-                events.failed(sessionId, e.getMessage());
+                started.completeExceptionally(e);
+                answered.completeExceptionally(e);
+                throw e;
             }
-        });
+            turn
+                .response()
+                .whenComplete((response, error) -> {
+                    if (error == null) {
+                        answered.complete(response);
+                    } else {
+                        started.completeExceptionally(error);
+                        answered.completeExceptionally(error);
+                    }
+                });
+        }
     }
 
     /**
@@ -178,7 +227,7 @@ public class ChatService {
         CompletableFuture<OpenConversation> started = open.remove(claimId);
         if (started != null) {
             OpenConversation conversation = started.join();
-            conversation.turns().shutdownNow();
+            turns().cancelAll(conversation.sessionId());
             permissions.closed(conversation.sessionId());
             agent.get().closeSession(new CloseSessionRequest(conversation.sessionId()));
             events.end(conversation.sessionId());
@@ -187,7 +236,29 @@ public class ChatService {
 
     /** Stops every conversation's turns; the application calls it as it shuts down. */
     public void stop() {
-        open.values().forEach(started -> started.thenAccept(conversation -> conversation.turns().shutdownNow()));
+        AcpTurnQueue queue = turns;
+        if (queue != null) {
+            queue.close();
+        }
+    }
+
+    /** The turn queue over the in-process ACP client, made when the first turn is sent. */
+    private AcpTurnQueue turns() {
+        AcpTurnQueue queue = turns;
+        if (queue == null) {
+            synchronized (this) {
+                queue = turns;
+                if (queue == null) {
+                    queue = AcpTurnQueue.create(agent.get());
+                    turns = queue;
+                }
+            }
+        }
+        return queue;
+    }
+
+    private static Throwable cause(Throwable error) {
+        return error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
     }
 
     /** The message, after what the people said to each other since the agent's last turn, if anything. */
@@ -203,7 +274,7 @@ public class ChatService {
         return List.of(new TextContent("Since your last turn:\n" + String.join("\n", said)), new TextContent(text));
     }
 
-    private OpenConversation start(Claim claim, Actor actor) {
+    private OpenConversation start(Claim claim) {
         Path workingDirectory = properties
             .workRoot()
             .resolve(claim.getClaimNumber() + "-" + UUID.randomUUID())
@@ -214,7 +285,7 @@ public class ChatService {
             workingDirectory.toString(),
             List.of(),
             null,
-            ClaimsMeta.forSession(claim.getClaimNumber(), claim.getPolicy().getPolicyNumber(), payableMaximum, actor)
+            ClaimsMeta.forSession(claim.getClaimNumber(), claim.getPolicy().getPolicyNumber(), payableMaximum)
         );
         String sessionId = agent.get().newSession(request).sessionId();
         Conversation conversation = conversationRepository.add(
@@ -229,8 +300,8 @@ public class ChatService {
             claim.getId(),
             sessionId,
             workingDirectory,
-            Executors.newSingleThreadExecutor(),
-            new ArrayList<>()
+            new ArrayList<>(),
+            new AtomicReference<>(CompletableFuture.completedFuture(null))
         );
         String adjuster = claim.getAssignedAdjuster() == null ? null : claim.getAssignedAdjuster().getLogin();
         permissions.opened(sessionId, claim.getId(), claim.getClaimNumber(), adjuster, workingDirectory);

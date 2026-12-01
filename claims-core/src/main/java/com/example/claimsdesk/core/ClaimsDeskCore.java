@@ -1,6 +1,7 @@
 package com.example.claimsdesk.core;
 
 import com.agentclientprotocol.sdk.client.AcpSyncClient;
+import com.agentclientprotocol.sdk.identity.AcpSessionAccess;
 import com.example.claimsdesk.agent.ClaimsAgentProperties;
 import com.example.claimsdesk.core.claims.ClaimAccess;
 import com.example.claimsdesk.core.claims.ClaimDecisionService;
@@ -94,6 +95,16 @@ public final class ClaimsDeskCore {
             properties
         );
         waitingList = new WaitingList(permissionDesk);
+    }
+
+    /**
+     * Who may act on an agent session, for the SDK's session check: anyone the application lets through. One
+     * conversation, one ACP session, is shared by everyone who may see its claim, and the core checks that
+     * ({@link ClaimAccess}) before every call it makes to the agent, which only the application reaches, in process. The
+     * SDK's default, the session's creator only, would refuse alice's turn in the conversation bob opened.
+     */
+    public static AcpSessionAccess sessionAccess() {
+        return AcpSessionAccess.anyone();
     }
 
     /** Stops the conversations' turns and ends every open event stream; the application calls it as it shuts down. */

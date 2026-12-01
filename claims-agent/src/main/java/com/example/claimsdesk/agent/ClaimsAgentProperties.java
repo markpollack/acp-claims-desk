@@ -17,8 +17,9 @@ import java.util.List;
  *        {@code auto}, which approves on its own and asks nothing
  * @param workRoot where the conversations' working directories are made
  * @param domainDir the policy wording, the policy schedules and the claims' files
- * @param turnTimeout how long one ACP request may take, a whole prompt turn included, with a person answering a
- *        permission request on the way
+ * @param turnTimeout how long a request may take that waits on Claude Code or a person: the agent CLI's own requests
+ *        (starting it included), the application's request that opens a conversation, and the agent's wait for the
+ *        answer to a permission request (the SDK's user-response timeout)
  * @param permissionTimeout how long a permission request waits for a person before it is cancelled
  * @param adjusterLimit the most an adjuster may approve, after the deductible; the agent is told it, and the
  *        approval endpoint enforces it

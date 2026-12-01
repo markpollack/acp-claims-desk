@@ -1,8 +1,7 @@
 package com.example.claimsdesk.quarkus;
 
-import com.agentclientprotocol.sdk.agent.support.resolver.ArgumentResolver;
 import com.agentclientprotocol.sdk.client.AcpSyncClient;
-import com.example.claimsdesk.agent.ActorResolver;
+import com.agentclientprotocol.sdk.identity.AcpSessionAccess;
 import com.example.claimsdesk.agent.ClaimsAgentProperties;
 import com.example.claimsdesk.core.ClaimsDeskCore;
 import com.example.claimsdesk.core.conversation.AgentHandlers;
@@ -24,8 +23,9 @@ import java.util.Optional;
  * transactions ({@code @Transactional}); Quarkus adds only the audit's current login and the shutdown.
  *
  * <p>The agent: the SDK's extension serves the shared {@code @AcpAgent} class in process and builds the application's
- * {@link AcpSyncClient} ({@code quarkus.acp.agent.transport.type=in-process}). This class adds the agent's settings,
- * its {@link ActorResolver} and the client's {@link AgentHandlers}.
+ * {@link AcpSyncClient} ({@code quarkus.acp.agent.transport.type=in-process}), and with Quarkus security carries the
+ * signed-in person of each request to the agent. This class adds the agent's settings, who may act on a conversation's
+ * session ({@link ClaimsDeskCore#sessionAccess()}) and the client's {@link AgentHandlers}.
  */
 @Singleton
 class CoreWiring {
@@ -45,8 +45,8 @@ class CoreWiring {
 
     @Produces
     @Singleton
-    ArgumentResolver actorResolver() {
-        return new ActorResolver();
+    AcpSessionAccess acpSessionAccess() {
+        return ClaimsDeskCore.sessionAccess();
     }
 
     @Produces

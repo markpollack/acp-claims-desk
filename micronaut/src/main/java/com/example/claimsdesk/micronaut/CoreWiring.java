@@ -1,8 +1,7 @@
 package com.example.claimsdesk.micronaut;
 
-import com.agentclientprotocol.sdk.agent.support.resolver.ArgumentResolver;
 import com.agentclientprotocol.sdk.client.AcpSyncClient;
-import com.example.claimsdesk.agent.ActorResolver;
+import com.agentclientprotocol.sdk.identity.AcpSessionAccess;
 import com.example.claimsdesk.agent.ClaimsAgentProperties;
 import com.example.claimsdesk.core.ClaimsDeskCore;
 import com.example.claimsdesk.core.conversation.AgentHandlers;
@@ -21,8 +20,9 @@ import org.mindrot.jbcrypt.BCrypt;
  * the transactions with Micronaut's {@code @Transactional}.
  *
  * <p>The agent: the SDK's integration serves the shared {@code @AcpAgent} class in process and builds the
- * application's {@link AcpSyncClient} ({@code acp.agent.transport.type=in-process}). This class adds the agent's
- * settings, its {@link ActorResolver} and the client's {@link AgentHandlers}.
+ * application's {@link AcpSyncClient} ({@code acp.agent.transport.type=in-process}), and with micronaut-security
+ * carries the signed-in person of each request to the agent. This class adds the agent's settings, who may act on a
+ * conversation's session ({@link ClaimsDeskCore#sessionAccess()}) and the client's {@link AgentHandlers}.
  */
 @Factory
 class CoreWiring {
@@ -46,8 +46,8 @@ class CoreWiring {
     }
 
     @Singleton
-    ArgumentResolver actorResolver() {
-        return new ActorResolver();
+    AcpSessionAccess acpSessionAccess() {
+        return ClaimsDeskCore.sessionAccess();
     }
 
     @Singleton

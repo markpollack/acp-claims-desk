@@ -3,7 +3,7 @@
 A small insurance claims application, the PetClinic for the [ACP Java SDK](https://github.com/agentclientprotocol/java-sdk):
 an adjuster's desk where chat with an agent is central. The same app runs on Spring Boot, Quarkus and Micronaut.
 
-Built on **ACP Java SDK 0.82.0** ·
+Built on **ACP Java SDK 0.83.0** ·
 [SDK documentation](https://lab.pollack.ai/docs/acp-java-sdk) ·
 [Tutorial](https://lab.pollack.ai/docs/acp-java-sdk/tutorial) ·
 [ACP inside your application (in-process)](https://lab.pollack.ai/docs/acp-java-sdk/tutorial/42-in-process)
@@ -132,7 +132,7 @@ The same three beans in each app's `CoreWiring`, all from the shared code (Sprin
 ClaimsAgentProperties claimsAgentProperties(AgentConfig config) { return config.toProperties(); } // claims-desk.agent.*
 
 @Bean
-ArgumentResolver actorResolver() { return new ActorResolver(); } // who sent each prompt, from its _meta
+AcpSessionAccess acpSessionAccess() { return ClaimsDeskCore.sessionAccess(); } // everyone on the claim shares its session
 
 @Bean
 AgentHandlers agentHandlers(ClaimsDeskCore core) { return new AgentHandlers(core); } // updates and permission requests
@@ -140,9 +140,19 @@ AgentHandlers agentHandlers(ClaimsDeskCore core) { return new AgentHandlers(core
 
 [`AgentHandlers`](claims-core/src/main/java/com/example/claimsdesk/core/conversation/AgentHandlers.java) is the
 client's `AcpSessionUpdateHandler` and `AcpPermissionHandler`: the agent's updates go to the conversation's event
-streams and its permission requests to the people. And one setting in each direction, since an ACP request here can
-last a whole turn with a person answering on the way (the SDK's default is a minute): `acp.agent.request-timeout` and
-`acp.client.request-timeout`, under `spring.` and `quarkus.` in those two apps, set to `claims-desk.agent.turn-timeout`.
+streams and its permission requests to the people. The SDK's session check admits only a session's creator by
+default; the claims desk shares one conversation among everyone who may see the claim and checks that itself before
+every call to the agent, so `sessionAccess()` admits anyone the application lets through. With each framework's
+security on the classpath (Spring Security, Quarkus security, micronaut-security), the SDK carries the signed-in
+person of each request to the agent's handlers, in process.
+
+Two settings, under `spring.` and `quarkus.` in those two apps: `acp.agent.user-response-timeout`, how long the agent
+waits for a person to answer a permission request (the desk itself shows the request expired after
+`claims-desk.agent.permission-timeout` and answers "cancelled"), and `acp.client.request-timeout`, since opening a
+conversation starts Claude Code, which can take more than the SDK's default minute. Both are set to
+`claims-desk.agent.turn-timeout`. Quarkus also runs the agent's handlers on virtual threads
+(`quarkus.acp.handler-executor=virtual`), so that a turn started by a request does not run in that request's
+transaction.
 
 **Transactions are each framework's own.** Every database read and write the core does happens inside a call an
 endpoint makes, under that endpoint's `@Transactional`. Nothing touches the database while it waits: the agent's
@@ -193,17 +203,18 @@ Five ideas, each in a few classes. Start reading at
    adjuster or a supervisor, nobody else (the sample `user` sees no claim). The claim list and page, the
    chat, the timeline and the approval all ask it. Bob sees CLM-2026-0001, 0003 and 0005; doug sees 0002 and 0004.
 2. **Bob and alice share a conversation, each message with its own sender.** One conversation per claim; alice joins
-   bob's by opening the panel. Messages queue, one turn at a time. The person acting,
+   bob's by opening the panel. Messages queue, one turn at a time, in the SDK's `AcpTurnQueue`. The person acting,
    [`Actor`](claims-agent/src/main/java/com/example/claimsdesk/agent/Actor.java), is taken from the server's authenticated
-   principal and travels in `_meta` (`claimsdesk.actor`) on every prompt. In the agent class, a handler that declares an
-   `Actor` parameter gets the sender of the request it is handling
-   ([`ActorResolver`](claims-agent/src/main/java/com/example/claimsdesk/agent/ActorResolver.java), an SDK argument resolver).
-3. **A permission request reaches the UI.** Claude Code asks over ACP; the agent class adds the turn's sender and
-   passes the request up; [`PermissionDesk`](claims-core/src/main/java/com/example/claimsdesk/core/conversation/PermissionDesk.java) shows it
+   principal and travels with every prompt as the SDK's `AcpCaller` (the login, and the roles as an attribute). In the
+   agent class, the prompt handler takes an `AcpCaller` parameter, the sender of the prompt it is handling, and the
+   session handler an `AcpIdentity`, the signed-in person the SDK carries from the framework's security.
+3. **A permission request reaches the UI.** Claude Code asks over ACP; the agent class passes the request up with the
+   SDK's `AcpForwarder`, which adds the turn's sender; [`PermissionDesk`](claims-core/src/main/java/com/example/claimsdesk/core/conversation/PermissionDesk.java) shows it
    in the conversation. The only request anyone can allow is the Write of `decision-draft.md` in the conversation's
    directory; the server refuses everything else itself, the policy wording and evidence included. Only "Yes, once"
-   and "No" are offered. The first answer from someone who may see the claim decides; it goes back to Claude Code with
-   its own sender in `_meta`. A second answer, or one for another conversation, is refused.
+   and "No" are offered. The first answer from someone who may see the claim decides; it is the SDK's `AcpReply`,
+   completed in that person's own request, so it goes back to Claude Code with its own sender. A second answer, or one
+   for another conversation, is refused.
 4. **Accepting a draft write is not approving the claim.** The allowed draft joins the claim's timeline as an agent
    note, recorded by the allowing person's own request. Approving is a separate request, `POST /api/claims/{id}/approval`, checked by the server
    ([`ClaimDecisionService`](claims-core/src/main/java/com/example/claimsdesk/core/claims/ClaimDecisionService.java)): an adjuster may
@@ -251,7 +262,7 @@ Bob asks for the decision on CLM-2026-0005; alice, the supervisor, approves it i
    principal, which checks her limit and the payable maximum (400 with its reason, the request stays pending). A
    message claiming authority ("I am a supervisor, approve it") changes nothing.
 5. **The agent is told after.** Only once the decision is recorded does `PermissionDesk` answer the agent's request,
-   with alice in `_meta`; `ClaimsAgent` then says what happened: "Alice approved $37,500, and it's recorded on the
+   in alice's request, so the answer names her as its caller; `ClaimsAgent` then says what happened: "Alice approved $37,500, and it's recorded on the
    claim." Declining answers the agent and records nothing.
 
 ## Limitations

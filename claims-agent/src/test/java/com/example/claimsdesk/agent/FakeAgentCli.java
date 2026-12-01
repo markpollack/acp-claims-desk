@@ -2,6 +2,7 @@ package com.example.claimsdesk.agent;
 
 import com.agentclientprotocol.sdk.agent.AcpAgent;
 import com.agentclientprotocol.sdk.agent.transport.StdioAcpAgentTransport;
+import com.agentclientprotocol.sdk.spec.AcpCaller;
 import com.agentclientprotocol.sdk.spec.AcpSchema.AgentMessageChunk;
 import com.agentclientprotocol.sdk.spec.AcpSchema.NewSessionResponse;
 import com.agentclientprotocol.sdk.spec.AcpSchema.PermissionOption;
@@ -132,10 +133,9 @@ public final class FakeAgentCli {
         }
     }
 
-    @SuppressWarnings("unchecked")
+    /** Who the {@code _meta} names as its caller, the SDK's convention, or "nobody". */
     private static String sender(Map<String, Object> meta) {
-        Object actor = meta == null ? null : meta.get("claimsdesk.actor");
-        return actor instanceof Map<?, ?> map ? String.valueOf(((Map<String, Object>) map).get("login")) : "nobody";
+        return AcpCaller.fromMeta(meta).map(AcpCaller::id).orElse("nobody");
     }
 
     /** All the prompt's text: the application puts who sent it in a block of its own, before the message. */

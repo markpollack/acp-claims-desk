@@ -1,5 +1,6 @@
 package com.example.claimsdesk.core.conversation;
 
+import com.agentclientprotocol.sdk.spec.AcpReply;
 import com.agentclientprotocol.sdk.spec.AcpSchema.PermissionCancelled;
 import com.agentclientprotocol.sdk.spec.AcpSchema.PermissionOption;
 import com.agentclientprotocol.sdk.spec.AcpSchema.PermissionOptionKind;
@@ -21,16 +22,17 @@ import com.example.claimsdesk.core.domain.enumeration.NoteKind;
 import com.example.claimsdesk.core.error.ForbiddenException;
 import java.math.BigDecimal;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -58,7 +60,9 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Each pending request is shown in the conversation with "Yes, once" and "No", never an "always" option, and on the
  * personal stream of each person who may answer it ({@link PersonEvents}). A second answer, or an answer for another
- * conversation, is refused.
+ * conversation, is refused. The answer goes back as the SDK's {@link AcpReply}, completed in the answering person's
+ * own request, so the agent hears who answered (their {@code AcpCaller}) apart from whose turn asked. A request nobody
+ * answers within {@code claims-desk.agent.permission-timeout} is shown as expired and answered "cancelled".
  */
 public class PermissionDesk {
 
@@ -87,7 +91,7 @@ public class PermissionDesk {
         String allowOnce,
         String rejectOnce,
         Instant at,
-        CompletableFuture<RequestPermissionResponse> answer
+        AcpReply<RequestPermissionResponse> reply
     ) {
         Asked asked() {
             return new Asked(id, claimId, claimNumber, kind, title, amount == null ? null : amount.toPlainString(), requiredRole, at);
@@ -160,7 +164,7 @@ public class PermissionDesk {
                 synchronized (p) {
                     if (pending.remove(p.id(), p)) {
                         personEvents.settled(p.id());
-                        p.answer().complete(cancelled());
+                        p.reply().complete(cancelled(), null);
                     }
                 }
             });
@@ -195,7 +199,7 @@ public class PermissionDesk {
             allowOnce,
             rejectOnce,
             Instant.now(),
-            new CompletableFuture<>()
+            AcpReply.create()
         );
         return await(asked);
     }
@@ -238,31 +242,25 @@ public class PermissionDesk {
             allowOnce,
             rejectOnce,
             Instant.now(),
-            new CompletableFuture<>()
+            AcpReply.create()
         );
         return await(asked);
     }
 
-    /** Shows the request as pending to everyone in the conversation and to each person who may answer it, and waits. */
+    /**
+     * Shows the request as pending to everyone in the conversation and to each person who may answer it, and waits for
+     * someone's answer, or the permission timeout.
+     */
     private RequestPermissionResponse await(Pending asked) {
         pending.put(asked.id(), asked);
         events.permission(asked.sessionId(), permission(asked, asked.title(), asked.content(), "pending", null));
         personEvents.needsYou(needsYou(asked.asked()), actor -> mayAnswer(asked, actor));
+        after(properties.permissionTimeout()).execute(() -> expire(asked));
         try {
-            return asked.answer().get(properties.permissionTimeout().toMillis(), TimeUnit.MILLISECONDS);
-        } catch (TimeoutException e) {
-            synchronized (asked) {
-                if (pending.remove(asked.id(), asked)) {
-                    events.permission(asked.sessionId(), permission(asked, asked.title(), null, "expired", null));
-                    personEvents.settled(asked.id());
-                    return cancelled();
-                }
-            }
-            return answeredJustNow(asked);
-        } catch (ExecutionException e) {
-            return cancelled();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+            return asked.reply().await();
+        } catch (CancellationException e) {
+            // The agent stopped waiting: the request ends as if no one answered.
+            expire(asked);
             return cancelled();
         } finally {
             if (pending.remove(asked.id(), asked)) {
@@ -271,16 +269,24 @@ public class PermissionDesk {
         }
     }
 
-    /** Answered as the wait ended: its answer reaches the agent once the decision is committed. */
-    private static RequestPermissionResponse answeredJustNow(Pending asked) {
-        try {
-            return asked.answer().get(1, TimeUnit.MINUTES);
-        } catch (TimeoutException | ExecutionException e) {
-            return cancelled();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return cancelled();
+    /**
+     * Nobody answered in time: the request is shown as expired and answered "cancelled". If someone answered just now,
+     * their answer reaches the agent once the decision is committed, or the request is cancelled a minute later.
+     */
+    private void expire(Pending asked) {
+        synchronized (asked) {
+            if (pending.remove(asked.id(), asked)) {
+                events.permission(asked.sessionId(), permission(asked, asked.title(), null, "expired", null));
+                personEvents.settled(asked.id());
+                asked.reply().complete(cancelled(), null);
+                return;
+            }
         }
+        after(Duration.ofMinutes(1)).execute(() -> asked.reply().complete(cancelled(), null));
+    }
+
+    private static Executor after(Duration delay) {
+        return CompletableFuture.delayedExecutor(delay.toMillis(), TimeUnit.MILLISECONDS);
     }
 
     private static RequestPermissionResponse cancelled() {
@@ -300,7 +306,8 @@ public class PermissionDesk {
      * approval. These are the answer's database writes, made in the caller's transaction.
      *
      * @return what to tell everyone once the caller's transaction has committed: the conversation and the people see
-     *     the answer (and the note it recorded), and the agent hears it, with its sender in {@code _meta}
+     *     the answer (and the note it recorded), and the agent hears it, answered by the signed-in person of the
+     *     request that runs it
      * @throws ForbiddenException if the person may not answer this approval, or the service refuses their authority
      * @throws IllegalArgumentException if the service refuses the amount or the claim's state
      */
@@ -335,7 +342,7 @@ public class PermissionDesk {
                     events.note(request.sessionId(), note);
                 }
                 personEvents.settled(requestId);
-                request.answer().complete(answer(allow ? request.allowOnce() : request.rejectOnce(), actor));
+                request.reply().complete(answer(allow ? request.allowOnce() : request.rejectOnce()));
             };
         }
     }
@@ -396,7 +403,7 @@ public class PermissionDesk {
     ) {
         LOG.info("Permission refused by the server in {}: {}", sessionId, title);
         events.permission(sessionId, new ChatEvents.Permission(null, title, null, "refused", "server", kind, amount, null));
-        return answer(rejectOnce, null);
+        return answer(rejectOnce);
     }
 
     private static ChatEvents.Permission permission(
@@ -471,11 +478,8 @@ public class PermissionDesk {
             .orElse(null);
     }
 
-    private static RequestPermissionResponse answer(@Nullable String optionId, @Nullable Actor actor) {
-        if (optionId == null) {
-            return cancelled();
-        }
-        return new RequestPermissionResponse(new PermissionSelected(optionId), actor == null ? null : ClaimsMeta.from(actor));
+    private static RequestPermissionResponse answer(@Nullable String optionId) {
+        return optionId == null ? cancelled() : new RequestPermissionResponse(new PermissionSelected(optionId));
     }
 
     public static class StaleAnswerException extends RuntimeException {
