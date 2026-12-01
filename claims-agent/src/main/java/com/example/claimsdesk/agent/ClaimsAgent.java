@@ -58,6 +58,9 @@ import org.slf4j.LoggerFactory;
  * {@code Payable: <amount>} line, this class asks the people in the conversation, with its own ACP permission request
  * ({@link ClaimsMeta#APPROVAL}), to approve that amount, and then says in the conversation what they answered. The
  * application decides who may answer and records the decision itself; the amount is a proposal it checks.
+ *
+ * <p>Stopping a turn ({@code session/cancel}) stops Claude Code's turn too, and the turn ends with stop reason
+ * {@code cancelled}; an approval request still waiting is answered "cancelled" by the application.
  */
 @AcpAgent(name = "claims-desk-agent", version = "0.1")
 public class ClaimsAgent implements AutoCloseable {
@@ -99,12 +102,19 @@ public class ClaimsAgent implements AutoCloseable {
         LOG.info("Prompt in {} from {}", context.getSessionId(), actor.login());
         Conversation conversation = conversation(context.getSessionId());
         PromptResponse response = conversation.claudeCode().prompt(request, actor, context);
-        if (StopReason.END_TURN.equals(response.stopReason())) {
+        LOG.info(
+            "Claude Code's turn in {} ended: {}{}",
+            context.getSessionId(),
+            response.stopReason().value(),
+            context.isCancelled() ? ", stopped" : ""
+        );
+        if (StopReason.END_TURN.equals(response.stopReason()) && !context.isCancelled()) {
             newDraftPayable(conversation).ifPresent(amount ->
                 askForApproval(new ClaimsMeta.Approval(conversation.claimNumber(), amount), context)
             );
         }
-        return response;
+        // A stopped turn ends "cancelled", as ACP asks, even if Claude Code had just finished or an approval was waiting.
+        return context.isCancelled() ? PromptResponse.cancelled() : response;
     }
 
     @CloseSession
@@ -189,7 +199,9 @@ public class ClaimsAgent implements AutoCloseable {
                 .requestPermission(
                     new RequestPermissionRequest(context.getSessionId(), toolCall, options, ClaimsMeta.forApproval(approval))
                 );
-            outcome = outcome(answer, dollars);
+            outcome = context.isCancelled() && !(answer.outcome() instanceof PermissionSelected)
+                ? "Stopped before anyone answered the approval request."
+                : outcome(answer, dollars);
         } catch (RuntimeException e) {
             LOG.warn("The approval request in {} failed: {}", context.getSessionId(), e.getMessage());
             outcome = "No one answered the approval request.";

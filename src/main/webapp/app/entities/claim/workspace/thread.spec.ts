@@ -82,6 +82,20 @@ describe('buildThread', () => {
     ]);
   });
 
+  it('ends a stopped turn as stopped, and settles its waiting request as cancelled', () => {
+    const thread = buildThread([
+      ev('said', '52:00', { login: 'bob', text: 'Draft the decision.' }),
+      ev('permission', '52:10', { id: 'r1', title: 'Write decision-draft.md', content: 'Draft', status: 'pending', by: null }),
+      ev('permission', '52:20', { id: 'r1', title: 'Write decision-draft.md', content: null, status: 'cancelled', by: null }),
+      ev('done', '52:21', { stopReason: 'cancelled' }),
+    ]);
+    expect(thread.busy).toBe(false);
+    expect(pendingRequests(thread)).toEqual([]);
+    expect(thread.items[1]).toMatchObject({ type: 'agent', done: true, stopped: true });
+    const agent = thread.items[1];
+    expect(agent.type === 'agent' && agent.segments[0]).toMatchObject({ type: 'permission', request: { status: 'cancelled' } });
+  });
+
   it('is busy while the agent answers', () => {
     const thread = buildThread([ev('said', '41:00', { login: 'bob', text: 'Hi' })]);
     expect(thread.busy).toBe(true);

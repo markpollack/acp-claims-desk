@@ -30,11 +30,12 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
  * Chat with the agent about a claim. Open (or join) the claim's conversation, read its server-sent event stream, post
- * messages, and answer the agent's permission requests; the agent's answer arrives on the stream. The person acting is
- * always the authenticated principal. Answering an approval request records the decision through the claims service:
- * 403 if the person may not answer it, 400 with the service's reason if it refuses the amount; either way the request
- * stays pending. The core's {@code ChatService} decides everything; this translates HTTP, its refusals included: a claim
- * the person may not see is a 403 with a text body, a missing claim or conversation a bodiless 404.
+ * messages, stop the agent's running turn, and answer the agent's permission requests; the agent's answer arrives on
+ * the stream. The person acting is always the authenticated principal. Answering an approval request records the
+ * decision through the claims service: 403 if the person may not answer it, 400 with the service's reason if it refuses
+ * the amount; either way the request stays pending. The core's {@code ChatService} decides everything; this translates
+ * HTTP, its refusals included: a claim the person may not see is a 403 with a text body, a missing claim or
+ * conversation a bodiless 404.
  */
 @RestController
 @RequestMapping("/api/claims/{claimId}/conversation")
@@ -68,6 +69,14 @@ public class ConversationResource {
     @Transactional(readOnly = true)
     public ResponseEntity<Void> send(@PathVariable Long claimId, @Valid @RequestBody NewMessage message, Authentication authentication) {
         core.chatService().send(claimId, Actors.of(authentication), message.text());
+        return ResponseEntity.accepted().build();
+    }
+
+    /** Stops the agent's running turn; it ends "cancelled" on the stream. Turns waiting behind it run next. */
+    @PostMapping("/cancel")
+    @Transactional(readOnly = true)
+    public ResponseEntity<Void> cancel(@PathVariable Long claimId, Authentication authentication) {
+        core.chatService().cancel(claimId, Actors.of(authentication));
         return ResponseEntity.accepted().build();
     }
 

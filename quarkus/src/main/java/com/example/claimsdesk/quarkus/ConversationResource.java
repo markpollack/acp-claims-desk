@@ -31,9 +31,9 @@ import org.jboss.resteasy.reactive.server.ServerExceptionMapper;
 
 /**
  * Chat with the agent about a claim: open (or join) the claim's conversation, read its server-sent event stream, post
- * messages, answer the agent's permission requests, end it. The person acting is always the signed-in person. The
- * core's {@code ChatService} decides everything; this translates HTTP. Its refusals are its own (the HTTP contract,
- * section 4): 403 with the reason as text, 404 and 409 without a body.
+ * messages, stop the agent's running turn, answer the agent's permission requests, end it. The person acting is always
+ * the signed-in person. The core's {@code ChatService} decides everything; this translates HTTP. Its refusals are its
+ * own (the HTTP contract, section 4): 403 with the reason as text, 404 and 409 without a body.
  */
 @Path("/api/claims/{claimId}/conversation")
 public class ConversationResource {
@@ -77,6 +77,15 @@ public class ConversationResource {
     @Transactional
     public Response send(@PathParam("claimId") Long claimId, @Valid @NotNull NewMessage message) {
         core.chatService().send(claimId, Actors.of(identity), message.text());
+        return Response.accepted().build();
+    }
+
+    /** Stops the agent's running turn; it ends "cancelled" on the stream. Turns waiting behind it run next. */
+    @POST
+    @Path("/cancel")
+    @Transactional
+    public Response cancel(@PathParam("claimId") Long claimId) {
+        core.chatService().cancel(claimId, Actors.of(identity));
         return Response.accepted().build();
     }
 

@@ -81,6 +81,31 @@ class ConversationControllerTest implements TestPropertyProvider {
     }
 
     @Test
+    void anyoneWhoMaySeeTheClaimStopsTheRunningTurnAndItEndsCancelled() throws Exception {
+        String bob = token("bob");
+        assertThat(send(request(bob, "api/claims/3/conversation/cancel").POST(BodyPublishers.noBody())).statusCode()).isEqualTo(404);
+        assertThat(send(request(bob, "api/claims/3/conversation").POST(BodyPublishers.noBody())).statusCode()).isEqualTo(200);
+        var stream = http.send(request(bob, "api/claims/3/conversation/events").GET().build(), BodyHandlers.ofLines());
+        var working = new CompletableFuture<Void>();
+        CompletableFuture<List<String>> events = CompletableFuture.supplyAsync(() -> untilDone(stream.body(), working));
+        var message = request(bob, "api/claims/3/conversation/messages")
+            .header("Content-Type", "application/json")
+            .POST(BodyPublishers.ofString("{\"text\":\"@agent Work through it slowly\"}"));
+        assertThat(send(message).statusCode()).isEqualTo(202);
+        working.get(60, TimeUnit.SECONDS);
+
+        var refused = send(request(token("doug"), "api/claims/3/conversation/cancel").POST(BodyPublishers.noBody()));
+        assertThat(refused.statusCode()).isEqualTo(403);
+        assertThat(send(request(token("alice"), "api/claims/3/conversation/cancel").POST(BodyPublishers.noBody())).statusCode()).isEqualTo(
+            202
+        );
+
+        String received = String.join("\n", events.get(30, TimeUnit.SECONDS));
+        assertThat(received).contains("Working.", "Cancelled.", "event:done", "\"stopReason\":\"cancelled\"");
+        assertThat(send(request(bob, "api/claims/3/conversation").DELETE()).statusCode()).isEqualTo(204);
+    }
+
+    @Test
     void theClaimsDeskRefusesWhoMayNotSeeTheClaim() throws Exception {
         String doug = token("doug");
         var refused = send(request(doug, "api/claims/1/conversation").POST(BodyPublishers.noBody()));
@@ -130,12 +155,20 @@ class ConversationControllerTest implements TestPropertyProvider {
 
     /** The stream's lines up to the end of the first turn, its {@code done} event's data included. */
     private static List<String> untilDone(Stream<String> lines) {
+        return untilDone(lines, new CompletableFuture<>());
+    }
+
+    /** As {@link #untilDone(Stream)}, completing {@code working} once the agent says it is working. */
+    private static List<String> untilDone(Stream<String> lines, CompletableFuture<Void> working) {
         List<String> read = new ArrayList<>();
         Iterator<String> it = lines.iterator();
         boolean done = false;
         while (it.hasNext()) {
             String line = it.next().replace("event: ", "event:").replace("data: ", "data:");
             read.add(line);
+            if (line.contains("Working.")) {
+                working.complete(null);
+            }
             if (done && line.startsWith("data:")) {
                 break;
             }

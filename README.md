@@ -182,9 +182,12 @@ browser --REST + server-sent events--> ConversationResource --> ChatService
 - `POST /api/claims/{id}/conversation` opens the claim's conversation, or joins it, and starts Claude Code for it;
   `GET .../events` is its server-sent event stream (`said`, `message`, `tool`, `permission`, `note`, `done`, `failed`),
   which replays the conversation so far to someone who joins; `POST .../messages` sends a message;
-  `POST .../permissions/{requestId}` answers a permission request; `DELETE ...` ends the conversation and stops Claude
-  Code. The browser reads the stream with `fetch`, so it carries the same `Authorization: Bearer` header as every other
+  `POST .../cancel` stops the agent's running turn; `POST .../permissions/{requestId}` answers a permission request;
+  `DELETE ...` ends the conversation and stops Claude Code. The browser reads the stream with `fetch`, so it carries the same `Authorization: Bearer` header as every other
   call; the token never goes in a URL.
+- **Stop.** While the agent answers, anyone on the claim can press Stop: the app sends ACP's `session/cancel`, which
+  the agent passes on to Claude Code, a permission request still waiting is cancelled, and the turn ends as stopped
+  (`done` with stop reason `cancelled`). Messages already waiting behind it still go.
 - [`ClaimsAgent`](claims-agent/src/main/java/com/example/claimsdesk/agent/ClaimsAgent.java) is the agent class. `@NewSession`
   copies the policy wording, the policy's schedule and that claim's files from `domain/` into a new working directory
   under `target/conversations/` and starts one Claude Code session there; `@Prompt` forwards each prompt and streams

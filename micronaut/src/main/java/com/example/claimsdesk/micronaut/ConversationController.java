@@ -32,9 +32,10 @@ import org.reactivestreams.Publisher;
 
 /**
  * Chat with the agent about a claim: open (or join) the claim's conversation, read its server-sent event stream, post
- * messages, answer the agent's permission requests, close it. The person acting is always the authenticated
- * principal. The core's {@code ChatService} decides everything; this translates HTTP, its refusals included: a claim
- * the person may not see is a 403 with a text body, a missing claim or conversation a bodiless 404.
+ * messages, stop the agent's running turn, answer the agent's permission requests, close it. The person acting is
+ * always the authenticated principal. The core's {@code ChatService} decides everything; this translates HTTP, its
+ * refusals included: a claim the person may not see is a 403 with a text body, a missing claim or conversation a
+ * bodiless 404.
  */
 @Controller("/api/claims/{claimId}/conversation")
 @ExecuteOn(TaskExecutors.BLOCKING)
@@ -74,6 +75,14 @@ class ConversationController {
     @Transactional(readOnly = true)
     HttpResponse<Void> send(Long claimId, @Valid @Body NewMessage message, Authentication authentication) {
         core.chatService().send(claimId, Actors.of(authentication), message.text());
+        return HttpResponse.accepted();
+    }
+
+    /** Stops the agent's running turn; it ends "cancelled" on the stream. Turns waiting behind it run next. */
+    @Post("/cancel")
+    @Transactional(readOnly = true)
+    HttpResponse<Void> cancel(Long claimId, Authentication authentication) {
+        core.chatService().cancel(claimId, Actors.of(authentication));
         return HttpResponse.accepted();
     }
 

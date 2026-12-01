@@ -63,6 +63,33 @@ describe('Conversation', () => {
     expect(page.queryByText('Sends after the current answer')).toBeNull();
   });
 
+  it('offers Stop while the agent answers, stops the turn for everyone, and shows it stopped', async () => {
+    const page = renderConversation();
+    await waitFor(() => expect(openEventStream).toHaveBeenCalled());
+    expect(page.container.querySelector('[data-cy="chatStop"]')).toBeNull();
+    emit('said', { login: 'bob', text: '@agent Work through every clause.', toAgent: true });
+    emit('message', { text: 'Reading the policy wording…' });
+
+    fireEvent.click(page.getByText('Stop'));
+    await waitFor(() => expect(axios.post).toHaveBeenCalledWith('api/claims/3/conversation/cancel'));
+    await waitFor(() => expect(page.getByText('Stopping…')).toBeTruthy());
+
+    emit('done', { stopReason: 'cancelled' });
+    expect(page.container.querySelector('[data-cy="chatStop"]')).toBeNull();
+    expect(page.getByText('Stopped.')).toBeTruthy();
+    expect(page.getByText('Reading the policy wording…')).toBeTruthy();
+  });
+
+  it('says why the turn was not stopped when the server refuses', async () => {
+    const page = renderConversation();
+    await waitFor(() => expect(openEventStream).toHaveBeenCalled());
+    emit('said', { login: 'bob', text: '@agent Is this covered?', toAgent: true });
+    vi.mocked(axios.post).mockRejectedValueOnce({ response: { status: 403, data: 'Not your claim' } });
+    fireEvent.click(page.getByText('Stop'));
+    await waitFor(() => expect(page.getByText("You can't stop the agent on this claim.")).toBeTruthy());
+    expect(page.getByText('Stop')).toBeTruthy();
+  });
+
   it('says plainly when the connection is lost, and offers to reconnect', async () => {
     let lost: (e: Error) => void = () => {};
     vi.mocked(openEventStream).mockImplementation((_url, _onEvent, onError) => {

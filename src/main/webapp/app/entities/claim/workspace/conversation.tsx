@@ -47,7 +47,8 @@ export const approvalRefusal = (e: any): string => {
  * The claim's conversation: one thread, in time order, of what people said, the agent's answers with their tool
  * calls and permission requests, the claim's timeline notes, and who joined or left. The page opens the conversation
  * (or joins it) as it loads; the stream replays it so far, then each event as it happens. A message goes to the agent
- * when `@agent` is on, otherwise to the people only (the agent reads it on its next turn). An approval request docks
+ * when `@agent` is on, otherwise to the people only (the agent reads it on its next turn). While the agent answers,
+ * Stop ends its turn for everyone; messages waiting behind it still go. An approval request docks
  * above the input box until someone answers it. Every answer is the person's own request to the server, which checks it.
  */
 export const Conversation = ({
@@ -82,6 +83,7 @@ export const Conversation = ({
   const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [queued, setQueued] = useState<Queued[]>([]);
+  const [stopping, setStopping] = useState(false);
   const streamRef = useRef<AbortController | null>(null);
   const threadRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -113,6 +115,10 @@ export const Conversation = ({
   useEffect(() => {
     if (waiting.length !== queued.length) setQueued(waiting);
   }, [thread]);
+
+  useEffect(() => {
+    if (!thread.busy) setStopping(false);
+  }, [thread.busy]);
 
   /** Opens or joins the conversation and reads its stream; the stream replays it from the start. */
   const connect = async () => {
@@ -199,6 +205,21 @@ export const Conversation = ({
     }
   };
 
+  /** Stops the agent's running turn; it ends on the stream as stopped. Messages waiting behind it still go. */
+  const stop = async () => {
+    setError(null);
+    setStopping(true);
+    try {
+      await axios.post(`${base}/cancel`);
+    } catch (e) {
+      setStopping(false);
+      const code = e.response?.status;
+      if (code === 404) setError('The conversation has closed. Reconnect, then try again.');
+      else if (code === 403) setError("You can't stop the agent on this claim.");
+      else setError('The agent was not stopped. Try again.');
+    }
+  };
+
   const answer = async (request: PermissionRequest, allow: boolean) => {
     setError(null);
     try {
@@ -232,6 +253,8 @@ export const Conversation = ({
   let hint: string;
   if (!toAgent) {
     hint = 'No @agent: this goes to the people on this claim; the agent reads it on its next turn.';
+  } else if (stopping) {
+    hint = 'Stopping the agent. Your message sends once it has stopped.';
   } else if (thread.awaitingApproval) {
     hint = 'The agent is waiting for an approval. Your message sends after it, and everyone here sees the answer.';
   } else if (thread.busy) {
@@ -347,6 +370,18 @@ export const Conversation = ({
             <span className="cd-muted small flex-grow-1" data-cy="chatHint">
               {hint}
             </span>
+            {thread.busy && (
+              <Button
+                type="button"
+                variant="outline-danger"
+                onClick={stop}
+                disabled={stopping}
+                title="Stop the agent's answer"
+                data-cy="chatStop"
+              >
+                {stopping ? 'Stopping…' : 'Stop'}
+              </Button>
+            )}
             <Button type="submit" variant="primary" disabled={!text.trim() || status === 'opening'} data-cy="chatSend">
               Send
             </Button>

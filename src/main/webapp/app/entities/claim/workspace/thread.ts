@@ -8,7 +8,8 @@ export interface PermissionRequest {
   id: string | null;
   title: string | null;
   content: string | null;
-  status: 'pending' | 'allowed' | 'rejected' | 'expired' | 'refused';
+  /** `cancelled`: the turn that asked was stopped before anyone answered. */
+  status: 'pending' | 'allowed' | 'rejected' | 'expired' | 'refused' | 'cancelled';
   by: string | null;
   /** A write to the claim folder, or an approval of an amount (step 9). Absent on older events: a write. */
   kind?: 'write' | 'approval';
@@ -53,6 +54,8 @@ export type ThreadItem =
       failure: string | null;
       /** The agent's turn is waiting for a person to answer its approval request. */
       waiting?: boolean;
+      /** Someone stopped the turn: it ended with stop reason `cancelled`. */
+      stopped?: boolean;
     }
   /** The agent asked for an approval: a line at the time it asked. Its request settles in place. */
   | { type: 'approval'; key: string; at: string; request: PermissionRequest; askedIn: string | null }
@@ -68,7 +71,7 @@ export interface Person {
 
 export interface Thread {
   items: ThreadItem[];
-  /** The agent is answering. */
+  /** The agent is answering: its turn may be stopped. */
   busy: boolean;
   /** Who has the conversation open now, as the server last said. */
   here: Person[];
@@ -192,6 +195,7 @@ export const buildThread = (events: StreamEvent[], notes: IClaimNote[] = []): Th
         break;
       }
       case 'done':
+        if (e.data?.stopReason === 'cancelled') answer(at).stopped = true;
         finish();
         break;
       case 'failed': {

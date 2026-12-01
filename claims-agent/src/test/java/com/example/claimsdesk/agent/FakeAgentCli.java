@@ -1,6 +1,7 @@
 package com.example.claimsdesk.agent;
 
 import com.agentclientprotocol.sdk.agent.AcpAgent;
+import com.agentclientprotocol.sdk.agent.SyncPromptContext;
 import com.agentclientprotocol.sdk.agent.transport.StdioAcpAgentTransport;
 import com.agentclientprotocol.sdk.spec.AcpCaller;
 import com.agentclientprotocol.sdk.spec.AcpSchema.AgentMessageChunk;
@@ -22,6 +23,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,7 +45,10 @@ import java.util.stream.Stream;
  * does (raw input {@code file_path} and {@code content}; options "always", "once" and "no"), writes it if allowed,
  * and says who answered; "write FILE payable N" ends the content with the line {@code Payable: N}, as the agent's
  * instructions ask of a decision draft. A prompt that mentions "permission" asks to read a file outside its directory.
- * It answers with the whole prompt's text too ("Prompt: ..."), so tests can see what the application sent.
+ * A prompt that mentions "slowly" keeps working ("Working.") until its turn is cancelled, for at most a minute. It
+ * answers with the whole prompt's text too ("Prompt: ..."), so tests can see what the application sent. A cancelled
+ * turn ends with stop reason {@code cancelled} and says "Cancelled.", as Claude Code's adapter does on
+ * {@code session/cancel}.
  */
 public final class FakeAgentCli {
 
@@ -94,12 +99,31 @@ public final class FakeAgentCli {
                 } else if (text(request).contains("permission")) {
                     boolean allowed = context.askPermission("Read ../outside.txt");
                     context.sendMessage("Permission " + (allowed ? "granted" : "refused") + ". ");
+                } else if (text(request).contains("slowly")) {
+                    workUntilCancelled(context);
+                }
+                if (context.isCancelled()) {
+                    context.sendMessage("Cancelled.");
+                    return PromptResponse.cancelled();
                 }
                 context.sendSessionUpdate(new AgentMessageChunk("agent_message_chunk", new TextContent("Done."), null, received));
                 return PromptResponse.endTurn();
             })
             .build()
             .run();
+    }
+
+    private static void workUntilCancelled(SyncPromptContext context) {
+        long deadline = System.nanoTime() + Duration.ofMinutes(1).toNanos();
+        while (!context.isCancelled() && System.nanoTime() < deadline) {
+            context.sendMessage("Working. ");
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
     }
 
     static final String DRAFT_CONTENT = "Draft decision: covered under clause 2.2; $37,500 payable after the deductible.\n";

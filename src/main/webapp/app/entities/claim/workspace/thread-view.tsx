@@ -34,6 +34,7 @@ export const approvalQuestion = (request: PermissionRequest, claimNumber?: strin
 export const ApprovalAsked = ({ request, at }: { request: PermissionRequest; at: string }) => {
   let what = `The agent asked ${roleWords(request.requiredRole)} to approve ${money(request.amount)}`;
   if (request.status === 'expired') what += ' · nobody answered in time';
+  if (request.status === 'cancelled') what += ' · the turn was stopped before anyone answered';
   if (request.status === 'refused') what = `The agent asked to approve ${money(request.amount)}; the server refused the request`;
   return (
     <div className="cd-event" role="status" data-cy="approvalAsked">
@@ -137,6 +138,8 @@ export const permissionOutcome = (request: PermissionRequest, name: (login: stri
       return { label: `Rejected by ${name(request.by ?? '')}${when}`, tone: 'no' };
     case 'expired':
       return { label: 'Expired: nobody answered in time', tone: 'none' };
+    case 'cancelled':
+      return { label: 'Cancelled: the turn was stopped', tone: 'none' };
     case 'refused':
       return { label: 'Refused by the server', tone: 'no' };
     default:
@@ -327,7 +330,12 @@ export const ThreadItemView = ({
                 …
               </div>
             )}
-            {item.done && empty && !item.failure && <div className="cd-muted small">No answer.</div>}
+            {item.done && empty && !item.failure && !item.stopped && <div className="cd-muted small">No answer.</div>}
+            {item.stopped && (
+              <div className="cd-muted small" data-cy="agentStopped">
+                Stopped.
+              </div>
+            )}
             {!item.done && item.waiting && empty && <div className="cd-muted small">Waiting for the approval.</div>}
             {item.failure && (
               <Alert variant="danger" className="py-2 mb-0 small">

@@ -6,16 +6,20 @@ import com.agentclientprotocol.sdk.agent.support.AcpAgentSupport;
 import com.agentclientprotocol.sdk.agent.transport.InMemoryTransportPair;
 import com.agentclientprotocol.sdk.client.AcpClient;
 import com.agentclientprotocol.sdk.client.AcpSyncClient;
+import com.agentclientprotocol.sdk.client.CancellationSignal;
 import com.agentclientprotocol.sdk.spec.AcpCaller;
 import com.agentclientprotocol.sdk.spec.AcpSchema.AgentMessageChunk;
 import com.agentclientprotocol.sdk.spec.AcpSchema.CloseSessionRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.NewSessionRequest;
+import com.agentclientprotocol.sdk.spec.AcpSchema.PermissionCancelled;
 import com.agentclientprotocol.sdk.spec.AcpSchema.PermissionOption;
 import com.agentclientprotocol.sdk.spec.AcpSchema.PermissionOptionKind;
 import com.agentclientprotocol.sdk.spec.AcpSchema.PermissionSelected;
 import com.agentclientprotocol.sdk.spec.AcpSchema.PromptRequest;
+import com.agentclientprotocol.sdk.spec.AcpSchema.PromptResponse;
 import com.agentclientprotocol.sdk.spec.AcpSchema.RequestPermissionRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.RequestPermissionResponse;
+import com.agentclientprotocol.sdk.spec.AcpSchema.StopReason;
 import com.agentclientprotocol.sdk.spec.AcpSchema.TextContent;
 import com.example.claimsdesk.agent.Actor;
 import java.nio.file.Files;
@@ -23,8 +27,13 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,6 +62,8 @@ class ClaimsAgentTest {
     private AcpSyncClient client;
     private final List<AgentMessageChunk> chunks = new CopyOnWriteArrayList<>();
     private final List<RequestPermissionRequest> permissionsAsked = new CopyOnWriteArrayList<>();
+    /** When set, answers permission requests in place of the person who answers at once. */
+    private volatile @Nullable Function<RequestPermissionRequest, RequestPermissionResponse> heldBy;
 
     @BeforeEach
     void start() {
@@ -77,6 +88,10 @@ class ClaimsAgentTest {
                 }
             })
             .requestPermissionHandler(request -> {
+                Function<RequestPermissionRequest, RequestPermissionResponse> held = heldBy;
+                if (held != null) {
+                    return held.apply(request);
+                }
                 permissionsAsked.add(request);
                 String option = ClaimsMeta.approval(request.meta()) != null ? ClaimsAgent.APPROVE : "once";
                 return new RequestPermissionResponse(new PermissionSelected(option), alice().toCaller().addToMeta(null));
@@ -176,6 +191,53 @@ class ClaimsAgentTest {
     }
 
     @Test
+    void stoppingATurnStopsTheClisTurnAndTheTurnEndsCancelled() throws Exception {
+        String sessionId = client
+            .newSession(new NewSessionRequest(workRoot.resolve("c8").toString(), List.of(), null, session()))
+            .sessionId();
+        var stop = new CancellationSignal();
+        CompletableFuture<PromptResponse> answer = CompletableFuture.supplyAsync(() ->
+            client.prompt(new PromptRequest(sessionId, List.of(new TextContent("Work through it slowly")), from(bob())), stop)
+        );
+        await(() -> text().contains("Working."));
+
+        stop.cancel();
+
+        assertThat(answer.get(10, TimeUnit.SECONDS).stopReason()).isEqualTo(StopReason.CANCELLED);
+        assertThat(text()).as("the CLI heard the cancel").endsWith("Cancelled.");
+    }
+
+    @Test
+    void stoppingATurnWhileThePeopleAreAskedAnswersTheRequestCancelledAndTheTurnEndsCancelled() throws Exception {
+        var asked = new CompletableFuture<Void>();
+        var person = new CompletableFuture<RequestPermissionResponse>();
+        heldBy = request -> {
+            asked.complete(null);
+            return person.join();
+        };
+        String sessionId = client
+            .newSession(new NewSessionRequest(workRoot.resolve("c9").toString(), List.of(), null, session()))
+            .sessionId();
+        var stop = new CancellationSignal();
+        CompletableFuture<PromptResponse> answer = CompletableFuture.supplyAsync(() ->
+            client.prompt(new PromptRequest(sessionId, List.of(new TextContent("write decision-draft.md")), from(bob())), stop)
+        );
+        asked.get(10, TimeUnit.SECONDS);
+
+        stop.cancel();
+
+        try {
+            // The CLI hears its request answered "cancelled" just before the session/cancel, so it may end its own turn
+            // either way; the agent's turn ends cancelled regardless, and asks no approval.
+            assertThat(answer.get(10, TimeUnit.SECONDS).stopReason()).isEqualTo(StopReason.CANCELLED);
+            assertThat(text()).as("the client answered the request cancelled").contains("Write cancelled by nobody.");
+            assertThat(workRoot.resolve("c9").resolve(WorkingDirectory.DRAFT)).doesNotExist();
+        } finally {
+            person.complete(new RequestPermissionResponse(new PermissionCancelled()));
+        }
+    }
+
+    @Test
     void closingTheSessionStopsTheCli() {
         String sessionId = client
             .newSession(new NewSessionRequest(workRoot.resolve("c4").toString(), List.of(), null, session()))
@@ -191,6 +253,14 @@ class ClaimsAgentTest {
     void aSessionWithoutAClaimNumberIsRefused() {
         var request = new NewSessionRequest(workRoot.resolve("c5").toString(), List.of(), null, bob().toCaller().addToMeta(null));
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> client.newSession(request)).hasMessageContaining(ClaimsMeta.CLAIM);
+    }
+
+    private static void await(BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while (!condition.getAsBoolean()) {
+            assertThat(System.nanoTime()).as("within 10 seconds").isLessThan(deadline);
+            Thread.sleep(20);
+        }
     }
 
     private static Map<String, Object> session() {

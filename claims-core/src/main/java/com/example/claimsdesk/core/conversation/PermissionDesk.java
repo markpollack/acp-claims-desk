@@ -62,7 +62,9 @@ import org.slf4j.LoggerFactory;
  * personal stream of each person who may answer it ({@link PersonEvents}). A second answer, or an answer for another
  * conversation, is refused. The answer goes back as the SDK's {@link AcpReply}, completed in the answering person's
  * own request, so the agent hears who answered (their {@code AcpCaller}) apart from whose turn asked. A request nobody
- * answers within {@code claims-desk.agent.permission-timeout} is shown as expired and answered "cancelled".
+ * answers within {@code claims-desk.agent.permission-timeout} is shown as expired and answered "cancelled". A request
+ * still waiting when its turn is stopped ({@link ChatService#cancel}), or when the agent stops waiting for it, is shown
+ * as cancelled and answered "cancelled", as ACP asks of a cancelled turn.
  */
 public class PermissionDesk {
 
@@ -170,6 +172,15 @@ public class PermissionDesk {
             });
     }
 
+    /** The conversation's turn is being stopped: its requests still waiting are shown cancelled and answered "cancelled". */
+    void cancelled(String sessionId) {
+        pending
+            .values()
+            .stream()
+            .filter(p -> p.sessionId().equals(sessionId))
+            .forEach(this::cancel);
+    }
+
     /** Called by the in-process ACP client when the agent asks permission; waits until a person answers. */
     public RequestPermissionResponse ask(RequestPermissionRequest request) {
         String sessionId = request.sessionId();
@@ -259,8 +270,8 @@ public class PermissionDesk {
         try {
             return asked.reply().await();
         } catch (CancellationException e) {
-            // The agent stopped waiting: the request ends as if no one answered.
-            expire(asked);
+            // The turn was stopped, or the agent stopped waiting: the request ends cancelled.
+            cancel(asked);
             return cancelled();
         } finally {
             if (pending.remove(asked.id(), asked)) {
@@ -283,6 +294,20 @@ public class PermissionDesk {
             }
         }
         after(Duration.ofMinutes(1)).execute(() -> asked.reply().complete(cancelled(), null));
+    }
+
+    /**
+     * Shows the request cancelled and answers it "cancelled", if it is still waiting; an answer someone gave just now
+     * still reaches the agent once it is committed.
+     */
+    private void cancel(Pending asked) {
+        synchronized (asked) {
+            if (pending.remove(asked.id(), asked)) {
+                events.permission(asked.sessionId(), permission(asked, asked.title(), null, "cancelled", null));
+                personEvents.settled(asked.id());
+                asked.reply().complete(cancelled(), null);
+            }
+        }
     }
 
     private static Executor after(Duration delay) {

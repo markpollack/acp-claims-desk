@@ -47,7 +47,8 @@ import org.jspecify.annotations.Nullable;
  * authenticated principal ({@link Actor#toCaller()}). Any other message is for the
  * people only and starts no turn: everyone sees it, and the agent is given it, as context, at the start of its next
  * turn. When a person allows the agent to write the decision draft, the draft joins the claim's timeline: a note, not
- * an approval ({@link PermissionDesk#answer}).
+ * an approval ({@link PermissionDesk#answer}). Anyone who may see the claim may stop the agent's running turn
+ * ({@link #cancel}).
  *
  * <p>The database is read and written only in the calls an application's endpoint makes, inside its transaction; the
  * agent's turns, on their own thread, touch none.
@@ -219,6 +220,28 @@ public class ChatService {
     public Runnable answer(Long claimId, String requestId, boolean allow, Actor actor) {
         claimAccess.claim(claimId, actor);
         return permissions.answer(claimId, requestId, allow, actor);
+    }
+
+    /**
+     * Stops the agent's running turn in the claim's conversation, for anyone who may see the claim: the in-process ACP
+     * client sends {@code session/cancel} for its session, and the agent passes it on to its CLI. Permission requests
+     * still waiting in the turn are shown cancelled and answered "cancelled". The turn ends when the agent answers,
+     * with stop reason {@code cancelled}, which the conversation shows as the turn's {@code done}. Turns waiting behind
+     * it stay queued and run next.
+     *
+     * @return whether a running turn was asked to stop: false if none was running, or it was already stopping
+     */
+    public boolean cancel(Long claimId, Actor actor) {
+        String sessionId = current(claimId, actor).sessionId();
+        boolean stopping = turns()
+            .turns(sessionId)
+            .stream()
+            .filter(turn -> turn.state() == QueuedTurn.State.RUNNING)
+            .findFirst()
+            .map(QueuedTurn::cancel)
+            .orElse(false);
+        permissions.cancelled(sessionId);
+        return stopping;
     }
 
     /** Ends the claim's conversation for everyone, and stops its agent CLI. */

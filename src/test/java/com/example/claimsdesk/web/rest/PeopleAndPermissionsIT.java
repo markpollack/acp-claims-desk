@@ -213,6 +213,40 @@ class PeopleAndPermissionsIT {
         assertThat(conversation.getParticipants()).extracting(User::getLogin).containsExactlyInAnyOrder("bob", "alice");
     }
 
+    @Test
+    void anyoneWhoMaySeeTheClaimStopsTheRunningTurnAndTheNextMessageRuns() throws Exception {
+        mvc.perform(post(chat(fire, "/cancel")).with(bob())).andExpect(status().isNotFound());
+        mvc.perform(post(chat(fire, "")).with(bob())).andExpect(status().isOk());
+        MvcResult stream = stream(fire, bob());
+        send(fire, bob(), "Work through it slowly");
+        waitFor(stream, "Working.");
+
+        mvc.perform(post(chat(fire, "/cancel")).with(doug())).andExpect(status().isForbidden());
+        mvc.perform(post(chat(fire, "/cancel")).with(alice())).andExpect(status().isAccepted());
+
+        String events = waitFor(stream, "\"stopReason\":\"cancelled\"");
+        assertThat(events).as("the CLI heard the cancel").contains("Cancelled.");
+        send(fire, bob(), "Anything else?");
+        events = waitFor(stream, "\"stopReason\":\"end_turn\"");
+        assertThat(events).containsSubsequence("\"stopReason\":\"cancelled\"", "Anything else?", "\"stopReason\":\"end_turn\"");
+    }
+
+    @Test
+    void stoppingTheTurnCancelsThePermissionRequestStillWaiting() throws Exception {
+        mvc.perform(post(chat(fire, "")).with(bob())).andExpect(status().isOk());
+        MvcResult stream = stream(fire, bob());
+        send(fire, bob(), "Draft the decision: write decision-draft.md");
+        String id = pendingRequest(waitFor(stream, "\"status\":\"pending\""));
+
+        mvc.perform(post(chat(fire, "/cancel")).with(bob())).andExpect(status().isAccepted());
+
+        String events = waitFor(stream, "\"stopReason\":\"cancelled\"");
+        assertThat(events).containsSubsequence("\"status\":\"cancelled\"", "Write cancelled by nobody.", "\"stopReason\":\"cancelled\"");
+        mvc.perform(answer(fire, id, bob(), true)).andExpect(status().isConflict());
+        mvc.perform(get("/api/claims/waiting").with(bob())).andExpect(status().isOk()).andExpect(jsonPath("$").value(empty()));
+        assertThat(Path.of(workingDirectory(fire)).resolve("decision-draft.md")).doesNotExist();
+    }
+
     // 3. A permission request reaches the people in the conversation, and one of them answers it.
 
     @Test

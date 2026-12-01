@@ -41,10 +41,10 @@ public class ChatEvents {
 
     /**
      * A permission request, or what became of it: {@code pending} (with an id to answer and the content it would
-     * write), {@code refused} by the server, {@code allowed} or {@code rejected} by a person, or {@code expired}. Its
-     * {@code kind} is {@code write} (Claude Code's draft write: anyone who may see the claim answers) or
-     * {@code approval} (the agent asks a person to approve {@code amount}: only {@code requiredRole} answers, which the
-     * server works out from the amount).
+     * write), {@code refused} by the server, {@code allowed} or {@code rejected} by a person, {@code expired}, or
+     * {@code cancelled} because its turn was stopped. Its {@code kind} is {@code write} (Claude Code's draft write:
+     * anyone who may see the claim answers) or {@code approval} (the agent asks a person to approve {@code amount}:
+     * only {@code requiredRole} answers, which the server works out from the amount).
      */
     public record Permission(
         @Nullable String id,
@@ -59,6 +59,7 @@ public class ChatEvents {
 
     public record Note(Long id, String kind, String author) {}
 
+    /** The end of a turn, with the agent's stop reason: {@code end_turn}, or {@code cancelled} for a stopped turn. */
     public record Done(String stopReason) {}
 
     public record Failed(String message) {}
