@@ -3,6 +3,31 @@
 A small insurance claims application, the PetClinic for the [ACP Java SDK](https://github.com/agentclientprotocol/java-sdk):
 an adjuster's desk where chat with an agent is central. The same app runs on Spring Boot, Quarkus and Micronaut.
 
+Built on **ACP Java SDK 0.82.0** ·
+[SDK documentation](https://lab.pollack.ai/docs/acp-java-sdk) ·
+[Tutorial](https://lab.pollack.ai/docs/acp-java-sdk/tutorial) ·
+[ACP inside your application (in-process)](https://lab.pollack.ai/docs/acp-java-sdk/tutorial/42-in-process)
+
+![Alice, the supervisor, is asked to approve $37,500 on claim CLM-2026-0005, in the conversation beside the claim](docs/images/clm-2026-0005-approval.png)
+
+*CLM-2026-0005, signed in as alice. Bob asked the agent to draft the decision; the agent asked, over ACP, for a
+supervisor to approve $37,500. Her answer goes to the claims service, which checks her role and the amount. Sample
+data only.*
+
+## What you'll see
+
+- **A claim with a conversation beside it.** Sign in as bob, an adjuster, open a claim and ask "@agent Is this
+  covered?". Claude Code reads the policy wording and the claim's evidence, and its answer streams into the panel,
+  citing the clauses.
+- **People and the agent in one conversation.** On CLM-2026-0005, bob asks "@agent Draft the decision.", allows the
+  one file write the draft needs, and the agent asks for a supervisor's approval. Alice, signed in elsewhere, sees her
+  bell light up, joins the same conversation and approves or declines.
+- **Code decides, not the model.** Alice's approval is her own request, checked by Java against her role and the
+  amount the code computes; the agent is told only once the decision is recorded. The walk-through is
+  [below](#the-conversation-people-the-agent-and-the-approval).
+
+How it is put together:
+
 - **ACP stays inside the application.** The browser talks to ordinary REST endpoints; behind them, an in-process ACP
   client talks to one `@AcpAgent` class, which drives an agent CLI (Claude Code) over stdio.
 - **AI collaborates, code decides.** The agent reads, explains and drafts; an approval is an ordinary service call in
@@ -96,6 +121,9 @@ with the application. Each app writes this much for it:
 The Micronaut line is there because the shared code is compiled without annotation processors, so Micronaut writes
 the agent's bean definition into its own package instead of the agent's.
 
+The app runs ACP in process, but the same agent class can be served over stdio or WebSocket by changing
+`transport.type`, as the [tutorial](https://lab.pollack.ai/docs/acp-java-sdk/tutorial) shows.
+
 The same three beans in each app's `CoreWiring`, all from the shared code (Spring Boot's `@Bean`; Quarkus's
 `@Produces @Singleton`; Micronaut's `@Singleton` in a `@Factory`):
 
@@ -150,7 +178,10 @@ browser --REST + server-sent events--> ConversationResource --> ChatService
 - [`ClaimsAgent`](claims-agent/src/main/java/com/example/claimsdesk/agent/ClaimsAgent.java) is the agent class. `@NewSession`
   copies the policy wording, the policy's schedule and that claim's files from `domain/` into a new working directory
   under `target/conversations/` and starts one Claude Code session there; `@Prompt` forwards each prompt and streams
-  Claude Code's updates back; `@CloseSession` and application shutdown stop the CLI.
+  Claude Code's updates back; `@CloseSession` and application shutdown stop the CLI. Its `@Prompt` returns a
+  `PromptResponse` rather than the plain `String` an echo agent can return, because it passes on Claude Code's stop
+  reason, `cancelled` included.
+- Claude Code is the agent CLI this version runs; choosing another ACP CLI by configuration is in progress.
 
 ## People and permissions
 
