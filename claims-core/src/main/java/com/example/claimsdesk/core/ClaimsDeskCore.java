@@ -2,6 +2,7 @@ package com.example.claimsdesk.core;
 
 import com.agentclientprotocol.sdk.client.AcpSyncClient;
 import com.agentclientprotocol.sdk.identity.AcpSessionAccess;
+import com.example.claimsdesk.agent.Actor;
 import com.example.claimsdesk.agent.ClaimsAgentProperties;
 import com.example.claimsdesk.core.claims.ClaimAccess;
 import com.example.claimsdesk.core.claims.ClaimDecisionService;
@@ -98,13 +99,14 @@ public final class ClaimsDeskCore {
     }
 
     /**
-     * Who may act on an agent session, for the SDK's session check: anyone the application lets through. One
-     * conversation, one ACP session, is shared by everyone who may see its claim, and the core checks that
-     * ({@link ClaimAccess}) before every call it makes to the agent, which only the application reaches, in process. The
-     * SDK's default, the session's creator only, would refuse alice's turn in the conversation bob opened.
+     * Who may act on an agent session, for the SDK's session check: a signed-in person who may see the conversation's
+     * claim ({@link ClaimAccess}), whoever opened it. One conversation, one ACP session, is shared by everyone who may
+     * see its claim, so the SDK's default, the session's creator only, would refuse alice's turn in the conversation bob
+     * opened. The check reads only what the desk keeps in memory about its open conversations, never the database.
      */
-    public static AcpSessionAccess sessionAccess() {
-        return AcpSessionAccess.anyone();
+    public AcpSessionAccess sessionAccess() {
+        return (sessionId, method, owner, identity) ->
+            identity != null && permissionDesk.maySee(sessionId, Actor.of(identity.subject(), identity.authorities()));
     }
 
     /** Stops the conversations' turns and ends every open event stream; the application calls it as it shuts down. */

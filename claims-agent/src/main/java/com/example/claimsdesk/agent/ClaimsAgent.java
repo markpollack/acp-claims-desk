@@ -37,6 +37,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -51,8 +52,9 @@ import org.slf4j.LoggerFactory;
  * updates, tool calls and permission requests come back through the prompt's context.
  *
  * <p>Who is asking: the SDK hands each handler the signed-in user the application's framework authenticated
- * ({@link AcpIdentity}), and each prompt names its sender, with their roles, as its {@link AcpCaller}
- * ({@link Actor#toCaller()}), so in a shared conversation each prompt has its own sender.
+ * ({@link AcpIdentity}), the person who sent that very prompt even when it waited behind someone else's turn, so in a
+ * shared conversation each prompt has its own sender, with their roles. The prompt also names that person as its
+ * {@link AcpCaller}, which the SDK passes on to the permission requests the turn makes.
  *
  * <p>The agent never approves. When Claude Code's turn has written a new decision draft that ends with a
  * {@code Payable: <amount>} line, this class asks the people in the conversation, with its own ACP permission request
@@ -88,18 +90,21 @@ public class ClaimsAgent implements AutoCloseable {
         String payableMaximum = ClaimsMeta.payableMaximum(request.meta());
         LOG.info("New conversation about {} for {}", claimNumber, identity == null ? "nobody signed in" : identity.subject());
         Path workingDirectory = WorkingDirectory.prepare(Path.of(request.cwd()), properties.domainDir(), claimNumber, policyNumber);
-        ClaudeCode claudeCode = ClaudeCode.start(properties, workingDirectory, instructions(claimNumber, payableMaximum), request.meta());
+        ClaudeCode claudeCode = withOwnClassLoader(() ->
+            ClaudeCode.start(properties, workingDirectory, instructions(claimNumber, payableMaximum), request.meta())
+        );
         conversations.put(claudeCode.sessionId(), new Conversation(claudeCode, workingDirectory, claimNumber, new AtomicReference<>()));
         return new NewSessionResponse(claudeCode.sessionId());
     }
 
     @Prompt
-    public PromptResponse prompt(PromptRequest request, @Nullable AcpCaller caller, SyncPromptContext context) {
-        if (caller == null) {
-            throw new AcpProtocolException(AcpErrorCodes.INVALID_PARAMS, "The prompt needs a caller in _meta." + AcpCaller.META_KEY);
+    public PromptResponse prompt(PromptRequest request, SyncPromptContext context) {
+        AcpIdentity identity = context.getIdentity();
+        if (identity == null) {
+            throw new AcpProtocolException(AcpErrorCodes.INVALID_PARAMS, "A prompt needs the signed-in person who sent it");
         }
-        Actor actor = Actor.of(caller);
-        LOG.info("Prompt in {} from {}", context.getSessionId(), actor.login());
+        Actor actor = Actor.of(identity.subject(), identity.authorities());
+        LOG.info("Prompt in {} from {} {}", context.getSessionId(), actor.login(), actor.authorities());
         Conversation conversation = conversation(context.getSessionId());
         PromptResponse response = conversation.claudeCode().prompt(request, actor, context);
         LOG.info(
@@ -130,6 +135,22 @@ public class ClaimsAgent implements AutoCloseable {
     @Override
     public void close() {
         conversations.keySet().forEach(this::closeSession);
+    }
+
+    /**
+     * Runs with this class's class loader as the thread's context class loader. The SDK finds its JSON mapper through
+     * the context class loader when it starts the CLI's ACP client, and the threads the SDK runs in-process handlers on
+     * do not carry the application's (on Quarkus they find none, or another class loader's).
+     */
+    private static <T> T withOwnClassLoader(Supplier<T> call) {
+        Thread thread = Thread.currentThread();
+        ClassLoader previous = thread.getContextClassLoader();
+        thread.setContextClassLoader(ClaimsAgent.class.getClassLoader());
+        try {
+            return call.get();
+        } finally {
+            thread.setContextClassLoader(previous);
+        }
     }
 
     private Conversation conversation(String sessionId) {

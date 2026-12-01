@@ -132,7 +132,7 @@ The same three beans in each app's `CoreWiring`, all from the shared code (Sprin
 ClaimsAgentProperties claimsAgentProperties(AgentConfig config) { return config.toProperties(); } // claims-desk.agent.*
 
 @Bean
-AcpSessionAccess acpSessionAccess() { return ClaimsDeskCore.sessionAccess(); } // everyone on the claim shares its session
+AcpSessionAccess acpSessionAccess(ClaimsDeskCore core) { return core.sessionAccess(); } // everyone on the claim shares its session
 
 @Bean
 AgentHandlers agentHandlers(ClaimsDeskCore core) { return new AgentHandlers(core); } // updates and permission requests
@@ -141,8 +141,8 @@ AgentHandlers agentHandlers(ClaimsDeskCore core) { return new AgentHandlers(core
 [`AgentHandlers`](claims-core/src/main/java/com/example/claimsdesk/core/conversation/AgentHandlers.java) is the
 client's `AcpSessionUpdateHandler` and `AcpPermissionHandler`: the agent's updates go to the conversation's event
 streams and its permission requests to the people. The SDK's session check admits only a session's creator by
-default; the claims desk shares one conversation among everyone who may see the claim and checks that itself before
-every call to the agent, so `sessionAccess()` admits anyone the application lets through. With each framework's
+default; the claims desk shares one conversation among everyone who may see the claim, so `sessionAccess()` admits
+the signed-in person of each request to a conversation's session if they may see its claim. With each framework's
 security on the classpath (Spring Security, Quarkus security, micronaut-security), the SDK carries the signed-in
 person of each request to the agent's handlers, in process.
 
@@ -150,9 +150,7 @@ Two settings, under `spring.` and `quarkus.` in those two apps: `acp.agent.user-
 waits for a person to answer a permission request (the desk itself shows the request expired after
 `claims-desk.agent.permission-timeout` and answers "cancelled"), and `acp.client.request-timeout`, since opening a
 conversation starts Claude Code, which can take more than the SDK's default minute. Both are set to
-`claims-desk.agent.turn-timeout`. Quarkus also runs the agent's handlers on virtual threads
-(`quarkus.acp.handler-executor=virtual`), so that a turn started by a request does not run in that request's
-transaction.
+`claims-desk.agent.turn-timeout`.
 
 **Transactions are each framework's own.** Every database read and write the core does happens inside a call an
 endpoint makes, under that endpoint's `@Transactional`. Nothing touches the database while it waits: the agent's
@@ -208,9 +206,10 @@ Five ideas, each in a few classes. Start reading at
 2. **Bob and alice share a conversation, each message with its own sender.** One conversation per claim; alice joins
    bob's by opening the panel. Messages queue, one turn at a time, in the SDK's `AcpTurnQueue`. The person acting,
    [`Actor`](claims-agent/src/main/java/com/example/claimsdesk/agent/Actor.java), is taken from the server's authenticated
-   principal and travels with every prompt as the SDK's `AcpCaller` (the login, and the roles as an attribute). In the
-   agent class, the prompt handler takes an `AcpCaller` parameter, the sender of the prompt it is handling, and the
-   session handler an `AcpIdentity`, the signed-in person the SDK carries from the framework's security.
+   principal. The SDK carries that signed-in person from the framework's security to the agent's handlers as an
+   `AcpIdentity`, the sender of each prompt even when it waited behind someone else's turn, and the agent class reads
+   the sender's login and roles from it. Each prompt also names its sender as the SDK's `AcpCaller`, which the SDK
+   passes on to the permission requests of that turn.
 3. **A permission request reaches the UI.** Claude Code asks over ACP; the agent class passes the request up with the
    SDK's `AcpForwarder`, which adds the turn's sender; [`PermissionDesk`](claims-core/src/main/java/com/example/claimsdesk/core/conversation/PermissionDesk.java) shows it
    in the conversation. The only request anyone can allow is the Write of `decision-draft.md` in the conversation's

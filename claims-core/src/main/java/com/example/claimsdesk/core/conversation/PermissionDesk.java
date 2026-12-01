@@ -155,9 +155,22 @@ public class PermissionDesk {
         conversations.put(sessionId, new Conversation(claimId, claimNumber, assignedAdjuster, workingDirectory));
     }
 
-    /** The conversation ended: its requests still waiting end too, unanswered. */
-    void closed(String sessionId) {
+    /**
+     * Whether the actor may act on the conversation's ACP session: it is open and they may see its claim. Reads only
+     * memory, for the SDK's session check.
+     */
+    public boolean maySee(String sessionId, Actor actor) {
+        Conversation conversation = conversations.get(sessionId);
+        return conversation != null && ClaimAccess.canSee(conversation.assignedAdjuster(), actor);
+    }
+
+    /** The conversation's session is closed: nobody may act on it any more. */
+    void forget(String sessionId) {
         conversations.remove(sessionId);
+    }
+
+    /** The conversation is ending: its requests still waiting end too, unanswered. */
+    void closed(String sessionId) {
         pending
             .values()
             .stream()

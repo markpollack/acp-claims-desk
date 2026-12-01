@@ -3,6 +3,7 @@ package com.example.claimsdesk.core.conversation;
 import com.agentclientprotocol.sdk.client.AcpSyncClient;
 import com.agentclientprotocol.sdk.client.queue.AcpTurnQueue;
 import com.agentclientprotocol.sdk.client.queue.QueuedTurn;
+import com.agentclientprotocol.sdk.client.queue.TurnListener;
 import com.agentclientprotocol.sdk.spec.AcpCaller;
 import com.agentclientprotocol.sdk.spec.AcpSchema.CloseSessionRequest;
 import com.agentclientprotocol.sdk.spec.AcpSchema.ContentBlock;
@@ -31,8 +32,6 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -61,17 +60,10 @@ public class ChatService {
     private static final Pattern LEADING_MENTION = Pattern.compile("(?i)^\\s*@agent\\b[\\s,:]*");
 
     /**
-     * An open conversation: its record, its ACP session and directory, what people said to each other since the agent's
-     * last turn, and the end of what its turns have shown so far (each turn's message, then its end, in turn order).
+     * An open conversation: its record, its ACP session and directory, and what people said to each other since the
+     * agent's last turn.
      */
-    public record OpenConversation(
-        Long conversationId,
-        Long claimId,
-        String sessionId,
-        Path workingDirectory,
-        List<String> saidToPeople,
-        AtomicReference<CompletableFuture<Void>> shown
-    ) {}
+    public record OpenConversation(Long conversationId, Long claimId, String sessionId, Path workingDirectory, List<String> saidToPeople) {}
 
     private final Supplier<AcpSyncClient> agent;
     private final ChatEvents events;
@@ -160,55 +152,13 @@ public class ChatService {
         }
         AcpCaller caller = actor.toCaller();
         String forAgent = LEADING_MENTION.matcher(text).replaceFirst("");
-        synchronized (conversation.shown()) {
-            // The queue starts a turn before it hands back the answer of the one before; the conversation shows each
-            // turn's message once the turn starts and the turn before it has been shown ending, as it always did.
-            AtomicBoolean began = new AtomicBoolean();
-            CompletableFuture<Void> started = new CompletableFuture<>();
-            CompletableFuture<PromptResponse> answered = new CompletableFuture<>();
-            conversation
-                .shown()
-                .set(
-                    conversation
-                        .shown()
-                        .get()
-                        .thenCompose(shownBefore -> started)
-                        .thenRun(() -> events.said(sessionId, actor.login(), text, true))
-                        .thenCompose(said -> answered)
-                        .handle((response, error) -> {
-                            if (error == null) {
-                                events.done(sessionId, response.stopReason().value());
-                            } else if (began.get()) {
-                                events.failed(sessionId, cause(error).getMessage());
-                            }
-                            return null;
-                        })
-                );
-            QueuedTurn turn;
-            try {
-                turn = turns()
-                    .submit(sessionId, caller, () -> {
-                        var request = new PromptRequest(sessionId, prompt(conversation, forAgent.isBlank() ? text : forAgent), caller.addToMeta(null));
-                        began.set(true);
-                        started.complete(null);
-                        return request;
-                    });
-            } catch (RuntimeException e) {
-                started.completeExceptionally(e);
-                answered.completeExceptionally(e);
-                throw e;
-            }
-            turn
-                .response()
-                .whenComplete((response, error) -> {
-                    if (error == null) {
-                        answered.complete(response);
-                    } else {
-                        started.completeExceptionally(error);
-                        answered.completeExceptionally(error);
-                    }
-                });
-        }
+        // The turn's message shows when its turn starts, which is after the turn before it has been shown ending
+        // (turnFinished); the request is built then, with what people said in the meantime.
+        turns()
+            .submit(sessionId, caller, () -> {
+                events.said(sessionId, actor.login(), text, true);
+                return new PromptRequest(sessionId, prompt(conversation, forAgent.isBlank() ? text : forAgent), caller.addToMeta(null));
+            });
     }
 
     /**
@@ -253,6 +203,7 @@ public class ChatService {
             turns().cancelAll(conversation.sessionId());
             permissions.closed(conversation.sessionId());
             agent.get().closeSession(new CloseSessionRequest(conversation.sessionId()));
+            permissions.forget(conversation.sessionId());
             events.end(conversation.sessionId());
         }
     }
@@ -272,12 +223,28 @@ public class ChatService {
             synchronized (this) {
                 queue = turns;
                 if (queue == null) {
-                    queue = AcpTurnQueue.create(agent.get());
+                    queue = AcpTurnQueue.builder(agent.get()).listener(new ShowsTurnEnds()).build();
                     turns = queue;
                 }
             }
         }
         return queue;
+    }
+
+    /**
+     * Shows each turn's end in its conversation: done with the agent's stop reason, or failed. A turn that never started
+     * (stopped while it waited, or its request could not be built) showed nothing, so its end shows nothing either.
+     */
+    private final class ShowsTurnEnds implements TurnListener {
+
+        @Override
+        public void turnFinished(QueuedTurn turn, @Nullable PromptResponse response, @Nullable Throwable error) {
+            if (response != null) {
+                events.done(turn.sessionId(), response.stopReason().value());
+            } else if (error != null && turn.request().isPresent()) {
+                events.failed(turn.sessionId(), cause(error).getMessage());
+            }
+        }
     }
 
     private static Throwable cause(Throwable error) {
@@ -323,8 +290,7 @@ public class ChatService {
             claim.getId(),
             sessionId,
             workingDirectory,
-            new ArrayList<>(),
-            new AtomicReference<>(CompletableFuture.completedFuture(null))
+            new ArrayList<>()
         );
         String adjuster = claim.getAssignedAdjuster() == null ? null : claim.getAssignedAdjuster().getLogin();
         permissions.opened(sessionId, claim.getId(), claim.getClaimNumber(), adjuster, workingDirectory);

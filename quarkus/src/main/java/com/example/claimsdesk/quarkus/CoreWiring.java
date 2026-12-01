@@ -45,8 +45,8 @@ class CoreWiring {
 
     @Produces
     @Singleton
-    AcpSessionAccess acpSessionAccess() {
-        return ClaimsDeskCore.sessionAccess();
+    AcpSessionAccess acpSessionAccess(ClaimsDeskCore core) {
+        return core.sessionAccess();
     }
 
     @Produces

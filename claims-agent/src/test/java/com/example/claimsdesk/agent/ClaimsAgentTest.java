@@ -7,6 +7,8 @@ import com.agentclientprotocol.sdk.agent.transport.InMemoryTransportPair;
 import com.agentclientprotocol.sdk.client.AcpClient;
 import com.agentclientprotocol.sdk.client.AcpSyncClient;
 import com.agentclientprotocol.sdk.client.CancellationSignal;
+import com.agentclientprotocol.sdk.identity.AcpIdentity;
+import com.agentclientprotocol.sdk.identity.AcpIdentityContext;
 import com.agentclientprotocol.sdk.spec.AcpCaller;
 import com.agentclientprotocol.sdk.spec.AcpSchema.AgentMessageChunk;
 import com.agentclientprotocol.sdk.spec.AcpSchema.CloseSessionRequest;
@@ -32,6 +34,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -115,7 +118,7 @@ class ClaimsAgentTest {
         String sessionId = client
             .newSession(new NewSessionRequest(workRoot.resolve("c1").toString(), List.of(), null, sessionMeta))
             .sessionId();
-        client.prompt(new PromptRequest(sessionId, List.of(new TextContent("Is this covered?")), promptMeta));
+        as(alice(), () -> client.prompt(new PromptRequest(sessionId, List.of(new TextContent("Is this covered?")), promptMeta)));
 
         Map<String, Object> received = chunks.getLast().meta();
         assertThat(received).isNotNull();
@@ -126,10 +129,30 @@ class ClaimsAgentTest {
     }
 
     @Test
+    void thePromptNamesTheSignedInPersonWhoSentItNotTheCallerItDeclares() {
+        String sessionId = client
+            .newSession(new NewSessionRequest(workRoot.resolve("c10").toString(), List.of(), null, session()))
+            .sessionId();
+        as(bob(), () -> client.prompt(new PromptRequest(sessionId, List.of(new TextContent("Who am I?")), from(alice()))));
+
+        assertThat(text()).contains("Prompt: From bob [ROLE_ADJUSTER]: Who am I?");
+    }
+
+    @Test
+    void aPromptWithNoSignedInPersonIsRefused() {
+        String sessionId = client
+            .newSession(new NewSessionRequest(workRoot.resolve("c11").toString(), List.of(), null, session()))
+            .sessionId();
+        var request = new PromptRequest(sessionId, List.of(new TextContent("Who am I?")), from(bob()));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> client.prompt(request)).hasMessageContaining("signed-in person");
+    }
+
+    @Test
     void theWorkingDirectoryHoldsThePolicyWordingThePolicysScheduleAndThatClaimsFilesOnly() throws Exception {
         Path cwd = workRoot.resolve("c2");
         String sessionId = client.newSession(new NewSessionRequest(cwd.toString(), List.of(), null, session())).sessionId();
-        client.prompt(new PromptRequest(sessionId, List.of(new TextContent("What do you have?")), from(bob())));
+        as(bob(), () -> client.prompt(new PromptRequest(sessionId, List.of(new TextContent("What do you have?")), from(bob()))));
 
         try (Stream<Path> files = Files.list(cwd); Stream<Path> claimFiles = Files.list(DOMAIN.resolve("claims/CLM-2026-0001"))) {
             List<String> expected = Stream.concat(
@@ -150,7 +173,7 @@ class ClaimsAgentTest {
         String sessionId = client
             .newSession(new NewSessionRequest(workRoot.resolve("c3").toString(), List.of(), null, session()))
             .sessionId();
-        client.prompt(new PromptRequest(sessionId, List.of(new TextContent("Please write decision-draft.md")), from(bob())));
+        as(bob(), () -> client.prompt(new PromptRequest(sessionId, List.of(new TextContent("Please write decision-draft.md")), from(bob()))));
 
         assertThat(permissionsAsked)
             .singleElement()
@@ -164,7 +187,7 @@ class ClaimsAgentTest {
         String sessionId = client
             .newSession(new NewSessionRequest(workRoot.resolve("c6").toString(), List.of(), null, session()))
             .sessionId();
-        client.prompt(new PromptRequest(sessionId, List.of(new TextContent("write decision-draft.md payable 37500")), from(bob())));
+        as(bob(), () -> client.prompt(new PromptRequest(sessionId, List.of(new TextContent("write decision-draft.md payable 37500")), from(bob()))));
 
         assertThat(permissionsAsked).hasSize(2);
         RequestPermissionRequest approval = permissionsAsked.get(1);
@@ -176,7 +199,7 @@ class ClaimsAgentTest {
             .containsExactly(PermissionOptionKind.ALLOW_ONCE, PermissionOptionKind.REJECT_ONCE);
         assertThat(text()).endsWith("Alice approved $37,500, and it's recorded on the claim.");
 
-        client.prompt(new PromptRequest(sessionId, List.of(new TextContent("Anything else?")), from(bob())));
+        as(bob(), () -> client.prompt(new PromptRequest(sessionId, List.of(new TextContent("Anything else?")), from(bob()))));
         assertThat(permissionsAsked).as("the same draft is not asked about again").hasSize(2);
     }
 
@@ -185,7 +208,7 @@ class ClaimsAgentTest {
         String sessionId = client
             .newSession(new NewSessionRequest(workRoot.resolve("c7").toString(), List.of(), null, session()))
             .sessionId();
-        client.prompt(new PromptRequest(sessionId, List.of(new TextContent("write decision-draft.md")), from(bob())));
+        as(bob(), () -> client.prompt(new PromptRequest(sessionId, List.of(new TextContent("write decision-draft.md")), from(bob()))));
 
         assertThat(permissionsAsked).singleElement().satisfies(request -> assertThat(ClaimsMeta.approval(request.meta())).isNull());
     }
@@ -197,7 +220,7 @@ class ClaimsAgentTest {
             .sessionId();
         var stop = new CancellationSignal();
         CompletableFuture<PromptResponse> answer = CompletableFuture.supplyAsync(() ->
-            client.prompt(new PromptRequest(sessionId, List.of(new TextContent("Work through it slowly")), from(bob())), stop)
+            as(bob(), () -> client.prompt(new PromptRequest(sessionId, List.of(new TextContent("Work through it slowly")), from(bob())), stop))
         );
         await(() -> text().contains("Working."));
 
@@ -220,7 +243,7 @@ class ClaimsAgentTest {
             .sessionId();
         var stop = new CancellationSignal();
         CompletableFuture<PromptResponse> answer = CompletableFuture.supplyAsync(() ->
-            client.prompt(new PromptRequest(sessionId, List.of(new TextContent("write decision-draft.md")), from(bob())), stop)
+            as(bob(), () -> client.prompt(new PromptRequest(sessionId, List.of(new TextContent("write decision-draft.md")), from(bob())), stop))
         );
         asked.get(10, TimeUnit.SECONDS);
 
@@ -260,6 +283,17 @@ class ClaimsAgentTest {
         while (!condition.getAsBoolean()) {
             assertThat(System.nanoTime()).as("within 10 seconds").isLessThan(deadline);
             Thread.sleep(20);
+        }
+    }
+
+    /** Sends as the signed-in person, as each application's framework does for the request that sends the prompt. */
+    private static <T> T as(Actor actor, Supplier<T> call) {
+        try {
+            return AcpIdentityContext.callAs(new AcpIdentity(actor.login(), null, actor.authorities(), null), call::get);
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
         }
     }
 

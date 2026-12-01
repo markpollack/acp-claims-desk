@@ -9,6 +9,7 @@ import com.agentclientprotocol.sdk.agent.transport.InMemoryTransportPair;
 import com.agentclientprotocol.sdk.client.AcpClient;
 import com.agentclientprotocol.sdk.client.AcpSyncClient;
 import com.agentclientprotocol.sdk.spec.AcpCaller;
+import com.agentclientprotocol.sdk.spec.AcpSchema.CloseSessionResponse;
 import com.agentclientprotocol.sdk.spec.AcpSchema.NewSessionResponse;
 import com.agentclientprotocol.sdk.spec.AcpSchema.PermissionOption;
 import com.agentclientprotocol.sdk.spec.AcpSchema.PermissionOptionKind;
@@ -117,6 +118,7 @@ class ChatServiceCancelTest {
         agent = AcpAgent.sync(pair.agentTransport())
             .newSessionHandler(request -> new NewSessionResponse(request.cwd()))
             .promptHandler(this::turn)
+            .closeSessionHandler(request -> new CloseSessionResponse())
             .build();
         agent.start();
         client = AcpClient.sync(pair.clientTransport())
@@ -146,6 +148,21 @@ class ChatServiceCancelTest {
         await(() -> events.contains("done cancelled"));
         assertThat(cancelsSeen).as("the agent heard session/cancel").hasSize(1);
         assertThat(chat.cancel(CLAIM, bob())).as("nothing is running any more").isFalse();
+    }
+
+    @Test
+    void theSessionCheckAdmitsWhoMaySeeTheClaimWhoeverOpenedTheConversationAndNobodyOnceItIsClosed() {
+        String sessionId = chat.open(CLAIM, bob()).sessionId();
+
+        assertThat(permissions.maySee(sessionId, bob())).as("the claim's adjuster").isTrue();
+        assertThat(permissions.maySee(sessionId, alice())).as("a supervisor, who did not open it").isTrue();
+        assertThat(permissions.maySee(sessionId, Actor.of("doug", List.of("ROLE_ADJUSTER")))).as("another adjuster").isFalse();
+        assertThat(permissions.maySee(sessionId, Actor.of("user", List.of("ROLE_USER")))).isFalse();
+        assertThat(permissions.maySee("no-such-session", bob())).isFalse();
+
+        chat.close(CLAIM, bob());
+
+        assertThat(permissions.maySee(sessionId, bob())).isFalse();
     }
 
     @Test

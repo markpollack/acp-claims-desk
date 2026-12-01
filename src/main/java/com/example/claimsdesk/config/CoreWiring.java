@@ -49,8 +49,8 @@ public class CoreWiring {
     }
 
     @Bean
-    AcpSessionAccess acpSessionAccess() {
-        return ClaimsDeskCore.sessionAccess();
+    AcpSessionAccess acpSessionAccess(ClaimsDeskCore core) {
+        return core.sessionAccess();
     }
 
     @Bean
