@@ -3,16 +3,17 @@
 A small insurance claims application, the PetClinic for the [ACP Java SDK](https://github.com/agentclientprotocol/java-sdk):
 an adjuster's desk where chat with an agent is central. The same app runs on Spring Boot, Quarkus and Micronaut.
 
-Built on **ACP Java SDK 0.83.0** and **Agent Client 0.90.0** ·
+Built on **ACP Java SDK 0.83.0** and **Agent Client 0.90.0** (their snapshots on Maven Central until the releases
+are published) ·
 [SDK documentation](https://lab.pollack.ai/docs/acp-java-sdk) ·
 [Tutorial](https://lab.pollack.ai/docs/acp-java-sdk/tutorial) ·
 [ACP inside your application (in-process)](https://lab.pollack.ai/docs/acp-java-sdk/tutorial/42-in-process)
 
-![Alice, the supervisor, is asked to approve $37,500 on claim CLM-2026-0005, in the conversation beside the claim](docs/images/clm-2026-0005-approval.png)
+[![Video: the claims desk with Claude Code (2:12). Alice, the supervisor, is asked to approve $37,500 on claim CLM-2026-0005, in the conversation beside the claim](docs/images/claims-desk-claude-code-video.png)](https://pollack.ai/blog/acp-claims-desk-claude-code.mp4)
 
-*CLM-2026-0005, signed in as alice. Bob asked the agent to draft the decision; the agent asked, over ACP, for a
-supervisor to approve $37,500. Her answer goes to the claims service, which checks her role and the amount. Sample
-data only.*
+*[Watch the 2-minute walkthrough](https://pollack.ai/blog/acp-claims-desk-claude-code.mp4), with Claude Code as the
+agent CLI. On CLM-2026-0005, bob asks the agent to draft the decision; the agent asks, over ACP, for a supervisor to
+approve $37,500. Alice's answer goes to the claims service, which checks her role and the amount. Sample data only.*
 
 ## What you'll see
 
