@@ -12,6 +12,7 @@ import com.agentclientprotocol.sdk.spec.AcpSchema.ToolCallContent;
 import com.agentclientprotocol.sdk.spec.AcpSchema.ToolCallContentBlock;
 import com.agentclientprotocol.sdk.spec.AcpSchema.ToolCallDiff;
 import com.agentclientprotocol.sdk.spec.AcpSchema.ToolCallLocation;
+import com.agentclientprotocol.sdk.spec.AcpSchema.ToolCallTerminal;
 import com.example.claimsdesk.agent.Actor;
 import com.example.claimsdesk.agent.ClaimsAgentProperties;
 import com.example.claimsdesk.agent.ClaimsMeta;
@@ -225,7 +226,7 @@ public class PermissionDesk {
         }
         String content = conversation == null ? null : draftContent(request, conversation.workingDirectory());
         if (content == null || allowOnce == null || rejectOnce == null) {
-            return refused(sessionId, title, WRITE, null, rejectOnce);
+            return refused(request, title, WRITE, null, rejectOnce);
         }
         Pending asked = new Pending(
             UUID.randomUUID().toString(),
@@ -266,7 +267,7 @@ public class PermissionDesk {
             allowOnce == null ||
             rejectOnce == null
         ) {
-            return refused(sessionId, String.valueOf(request.toolCall().title()), APPROVAL, null, rejectOnce);
+            return refused(request, String.valueOf(request.toolCall().title()), APPROVAL, null, rejectOnce);
         }
         BigDecimal amount = new BigDecimal(approval.amount());
         String requiredRole = amount.compareTo(properties.adjusterLimit()) > 0 ? SUPERVISOR : ADJUSTER;
@@ -449,15 +450,19 @@ public class PermissionDesk {
             .toList();
     }
 
-    /** Refused by the server before anyone is asked: the agent gets "reject", from nobody. */
+    /**
+     * Refused by the server before anyone is asked: the agent gets "reject", from nobody. The log says what the request
+     * carried ({@link #requestShape}), so a refusal can be explained without the content it would have written.
+     */
     private RequestPermissionResponse refused(
-        String sessionId,
+        RequestPermissionRequest request,
         String title,
         String kind,
         @Nullable String amount,
         @Nullable String rejectOnce
     ) {
-        LOG.info("Permission refused by the server in {}: {}", sessionId, title);
+        String sessionId = request.sessionId();
+        LOG.info("Permission refused by the server in {}: {}; {}", sessionId, title, requestShape(request));
         events.permission(sessionId, new ChatEvents.Permission(null, title, null, "refused", "server", kind, amount, null));
         return answer(rejectOnce);
     }
@@ -527,6 +532,51 @@ public class PermissionDesk {
             return diff.newText();
         }
         return null;
+    }
+
+    /**
+     * What a permission request carries, for the log, never the text itself: the tool's name and title, the names of its
+     * raw input's fields, its locations, and the kind of each piece of its tool-call content ({@code diff}, {@code text},
+     * {@code terminal}, ...; {@code none} if it has none), with each diff's path and the length of its old and new text
+     * ({@code null} when absent, apart from empty).
+     */
+    static String requestShape(RequestPermissionRequest request) {
+        var toolCall = request.toolCall();
+        String rawInput = toolCall.rawInput() instanceof Map<?, ?> input
+            ? input.keySet().stream().map(String::valueOf).sorted().toList().toString()
+            : toolCall.rawInput() == null ? "none" : toolCall.rawInput().getClass().getSimpleName();
+        String locations = toolCall.locations() == null || toolCall.locations().isEmpty()
+            ? "none"
+            : toolCall.locations().stream().map(l -> String.valueOf(l.path())).toList().toString();
+        String content = toolCall.content() == null || toolCall.content().isEmpty()
+            ? "none"
+            : toolCall.content().stream().map(PermissionDesk::contentShape).toList().toString();
+        return "tool %s, title \"%s\", raw input %s, locations %s, content %s".formatted(
+            toolCall.name(),
+            toolCall.title(),
+            rawInput,
+            locations,
+            content
+        );
+    }
+
+    private static String contentShape(ToolCallContent content) {
+        if (content instanceof ToolCallDiff diff) {
+            return "diff of %s, oldText %s, newText %s".formatted(diff.path(), length(diff.oldText()), length(diff.newText()));
+        }
+        if (content instanceof ToolCallContentBlock block) {
+            return block.content() instanceof TextContent
+                ? "text"
+                : block.content() == null ? "content none" : "content " + block.content().getClass().getSimpleName();
+        }
+        if (content instanceof ToolCallTerminal) {
+            return "terminal";
+        }
+        return content == null ? "null" : content.getClass().getSimpleName();
+    }
+
+    private static String length(@Nullable String text) {
+        return text == null ? "null" : text.length() + " chars";
     }
 
     /** Claude Code's read-only tools, and the paths in their raw input that must be inside the directory. */

@@ -134,6 +134,31 @@ class PermissionDeskPolicyTest {
         assertThat(PermissionDesk.draftContent(request("shell", Map.of("command", "printf 'x' > decision-draft.md")), dir)).isNull();
     }
 
+    @Test
+    void aRefusedRequestIsLoggedByItsShapeNeverItsText() {
+        String path = dir.resolve(WorkingDirectory.DRAFT).toString();
+        String deleted = PermissionDesk.requestShape(patch(path, "Old draft.\n", "", path));
+        assertThat(deleted)
+            .isEqualTo(
+                "tool apply_patch, title \"apply_patch\", raw input [changes], locations [" + path + "], content [diff of " + path +
+                ", oldText 11 chars, newText 0 chars]"
+            )
+            .doesNotContain("Old draft");
+        assertThat(PermissionDesk.requestShape(diff("apply_patch", diffOf(path, null, "Secret draft."))))
+            .as("no old text is not empty old text")
+            .contains("oldText null, newText 13 chars")
+            .doesNotContain("Secret");
+        assertThat(PermissionDesk.requestShape(diff("apply_patch", new ToolCallContentBlock("content", new TextContent("*** Begin Patch")))))
+            .endsWith("raw input none, locations none, content [text]")
+            .doesNotContain("Begin Patch");
+        assertThat(PermissionDesk.requestShape(request("Write", Map.of("file_path", path, "content", "Draft text."))))
+            .isEqualTo("tool Write, title \"Write\", raw input [content, file_path], locations none, content none")
+            .doesNotContain("Draft text");
+        assertThat(PermissionDesk.requestShape(request("shell", null))).isEqualTo(
+            "tool shell, title \"shell\", raw input none, locations none, content none"
+        );
+    }
+
     /** Codex's apply_patch on Agent Client's Java adapter: one ACP diff per file, the paths as locations. */
     private static RequestPermissionRequest patch(String path, @Nullable String oldText, String newText, String... locations) {
         return permission(
