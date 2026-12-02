@@ -19,7 +19,7 @@
         <micronaut.core.version>4.10.30</micronaut.core.version>
         <micronaut.validation.version>4.12.0</micronaut.validation.version>
         <acp-java-sdk.version>0.84.0-SNAPSHOT</acp-java-sdk.version>
-        <agent-client.version>0.90.0</agent-client.version>
+        <agent-client.version>0.91.0-SNAPSHOT</agent-client.version>
         <archunit-junit5.version>1.5.0</archunit-junit5.version>
         <jbcrypt.version>0.4</jbcrypt.version>
         <testcontainers.version>2.0.5</testcontainers.version>
