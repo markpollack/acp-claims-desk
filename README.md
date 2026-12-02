@@ -3,8 +3,7 @@
 A small insurance claims application, the PetClinic for the [ACP Java SDK](https://github.com/agentclientprotocol/java-sdk):
 an adjuster's desk where chat with an agent is central. The same app runs on Spring Boot, Quarkus and Micronaut.
 
-Built on **ACP Java SDK 0.83.0** and **Agent Client 0.90.0** (their snapshots on Maven Central until the releases
-are published) ·
+Built on **ACP Java SDK 0.83.0** and **Agent Client 0.90.0** ·
 [SDK documentation](https://lab.pollack.ai/docs/acp-java-sdk) ·
 [Tutorial](https://lab.pollack.ai/docs/acp-java-sdk/tutorial) ·
 [ACP inside your application (in-process)](https://lab.pollack.ai/docs/acp-java-sdk/tutorial/42-in-process)
