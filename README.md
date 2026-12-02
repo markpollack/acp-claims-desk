@@ -187,9 +187,9 @@ person of each request to the agent's handlers, in process.
 
 Two settings, under `spring.` and `quarkus.` in those two apps: `acp.agent.user-response-timeout`, how long the agent
 waits for a person to answer a permission request (the desk itself shows the request expired after
-`claims-desk.agent.permission-timeout` and answers "cancelled"), and `acp.client.request-timeout`, since opening a
-conversation starts the agent CLI, which can take more than the SDK's default minute. Both are set to
-`claims-desk.agent.turn-timeout`.
+`claims-desk.agent.permission-timeout` and answers "cancelled"), and `acp.client.session-setup-timeout`, since opening
+a conversation starts the agent CLI, which can take more than the SDK's default minute. Both are set to
+`claims-desk.agent.turn-timeout`. A prompt turn has no client time limit.
 
 **Transactions are each framework's own.** Every database read and write the core does happens inside a call an
 endpoint makes, under that endpoint's `@Transactional`. Nothing touches the database while it waits: the agent's

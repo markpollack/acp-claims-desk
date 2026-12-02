@@ -34,7 +34,6 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -42,7 +41,6 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
-import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import io.github.markpollack.agents.client.acp.AcpCli;
@@ -141,7 +139,7 @@ public class ClaimsAgent implements AutoCloseable {
         if (identity != null && AcpCaller.fromMeta(request.meta()).isEmpty()) {
             route.caller(Actor.of(identity.subject(), identity.authorities()).toCaller());
         }
-        AcpRouteConnection cli = withOwnClassLoader(() -> AcpRoutes.connect(route.build()));
+        AcpRouteConnection cli = AcpRoutes.connect(route.build());
         LOG.info("{} session {} in {}, by the {} route", cli.cli().name(), cli.sessionId(), workingDirectory, cli.route());
         conversations.put(cli.sessionId(), new Conversation(cli, forwarder, workingDirectory, claimNumber, new AtomicReference<>()));
         return new NewSessionResponse(cli.sessionId());
@@ -174,8 +172,10 @@ public class ClaimsAgent implements AutoCloseable {
                 askForApproval(new ClaimsMeta.Approval(conversation.claimNumber(), amount), context)
             );
         }
-        // A stopped turn ends "cancelled", as ACP asks, even if the CLI had just finished or an approval was waiting.
-        return context.isCancelled() ? PromptResponse.cancelled() : response;
+        // A stopped turn ends "cancelled": the SDK answers a prompt cancelled once session/cancel has arrived, whatever
+        // this returns, and it sends the CLI session/cancel before it answers the CLI's waiting permission requests
+        // "cancelled", so the CLI ends its own turn cancelled too.
+        return response;
     }
 
     @CloseSession
@@ -192,22 +192,6 @@ public class ClaimsAgent implements AutoCloseable {
     @Override
     public void close() {
         conversations.keySet().forEach(this::closeSession);
-    }
-
-    /**
-     * Runs with this class's class loader as the thread's context class loader. The SDK finds its JSON mapper through
-     * the context class loader when the route layer starts the CLI's ACP client, and the threads the SDK runs in-process handlers on
-     * do not carry the application's (on Quarkus they find none, or another class loader's).
-     */
-    private static <T> T withOwnClassLoader(Supplier<T> call) {
-        Thread thread = Thread.currentThread();
-        ClassLoader previous = thread.getContextClassLoader();
-        thread.setContextClassLoader(ClaimsAgent.class.getClassLoader());
-        try {
-            return call.get();
-        } finally {
-            thread.setContextClassLoader(previous);
-        }
     }
 
     private Conversation conversation(String sessionId) {
@@ -233,20 +217,17 @@ public class ClaimsAgent implements AutoCloseable {
             .backend(new CodexAcpBackend(routes.codex()));
     }
 
-    /** Passes the CLI's permission request up, never as an approval request: only this class asks those. */
+    /**
+     * Passes the CLI's permission request up, never as an approval request: only this class asks those. The forwarder
+     * passes up only trace context and the turn's caller from the CLI's {@code _meta} (the SDK's default), so a
+     * {@link ClaimsMeta#APPROVAL} the CLI put there never reaches the desk.
+     */
     private static RequestPermissionResponse requestPermission(
         RequestPermissionRequest request,
         Function<RequestPermissionRequest, RequestPermissionResponse> forward
     ) {
         LOG.info("The agent CLI asks permission for {} ({})", request.toolCall().title(), request.toolCall().name());
-        Map<String, Object> meta = request.meta();
-        if (meta != null && meta.containsKey(ClaimsMeta.APPROVAL)) {
-            meta = new HashMap<>(meta);
-            meta.remove(ClaimsMeta.APPROVAL);
-        }
-        RequestPermissionResponse answer = forward.apply(
-            new RequestPermissionRequest(request.sessionId(), request.toolCall(), request.options(), meta)
-        );
+        RequestPermissionResponse answer = forward.apply(request);
         String option = answer.outcome() instanceof PermissionSelected selected ? selected.optionId() : "cancelled";
         String answeredBy = AcpCaller.fromMeta(answer.meta()).map(AcpCaller::id).orElse("nobody");
         LOG.info("Permission for {}: {} by {}", request.toolCall().title(), option, answeredBy);

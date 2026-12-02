@@ -179,17 +179,12 @@ public class ChatService {
      * with stop reason {@code cancelled}, which the conversation shows as the turn's {@code done}. Turns waiting behind
      * it stay queued and run next.
      *
-     * @return whether a running turn was asked to stop: false if none was running, or it was already stopping
+     * @return whether a turn was running, also one already asked to stop (it is not asked again); false if none was
+     *         running. The endpoints answer 202 either way.
      */
     public boolean cancel(Long claimId, Actor actor) {
         String sessionId = current(claimId, actor).sessionId();
-        boolean stopping = turns()
-            .turns(sessionId)
-            .stream()
-            .filter(turn -> turn.state() == QueuedTurn.State.RUNNING)
-            .findFirst()
-            .map(QueuedTurn::cancel)
-            .orElse(false);
+        boolean stopping = turns().cancelRunning(sessionId);
         permissions.cancelled(sessionId);
         return stopping;
     }

@@ -101,15 +101,15 @@ claims-desk:
 
 # The SDK's integration serves the @AcpAgent class in process, to the application's own ACP client. A permission
 # request waits for a person: the desk shows it expired after claims-desk.agent.permission-timeout and answers
-# "cancelled", within the agent's user-response-timeout. Opening a conversation starts the agent CLI, which can take more
-# than the client's default minute.
+# "cancelled", within the agent's user-response-timeout. Opening a conversation (session/new) starts the agent CLI, which
+# can take more than the client's default minute: it gets the turn timeout. A prompt turn has no client time limit.
 acp:
   agent:
     transport:
       type: in-process
     user-response-timeout: ${claims-desk.agent.turn-timeout}
   client:
-    request-timeout: ${claims-desk.agent.turn-timeout}
+    session-setup-timeout: ${claims-desk.agent.turn-timeout}
 
 # The agent CLI, through Agent Client's ACP route layer. The same properties as the Spring Boot app. cli: claude or
 # codex. routes, tried in order: java-adapter (Agent Client's Java ACP adapter, in this JVM), official-adapter (the

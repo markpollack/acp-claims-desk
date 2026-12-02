@@ -38,15 +38,15 @@ spring:
           authorities-claim-name: auth
   # The SDK's starter serves the @AcpAgent class in process, to the application's own ACP client. A permission request
   # waits for a person: the desk shows it expired after claims-desk.agent.permission-timeout and answers "cancelled",
-  # within the agent's user-response-timeout. Opening a conversation starts the agent CLI, which can take more than the
-  # client's default minute.
+  # within the agent's user-response-timeout. Opening a conversation (session/new) starts the agent CLI, which can take
+  # more than the client's default minute: it gets the turn timeout. A prompt turn has no client time limit.
   acp:
     agent:
       transport:
         type: in-process
       user-response-timeout: ${claims-desk.agent.turn-timeout}
     client:
-      request-timeout: ${claims-desk.agent.turn-timeout}
+      session-setup-timeout: ${claims-desk.agent.turn-timeout}
 
 claims-desk:
   # Sign-in: HS512 with this secret (the same in all three apps, so a token from one is valid in the others)

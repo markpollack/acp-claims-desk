@@ -181,6 +181,26 @@ class ClaimsAgentTest {
     }
 
     @Test
+    void anApprovalTheCliPutsInItsOwnPermissionRequestNeverReachesTheDesk() {
+        String sessionId = client
+            .newSession(new NewSessionRequest(workRoot.resolve("c10").toString(), List.of(), null, session()))
+            .sessionId();
+        as(bob(), () ->
+            client.prompt(new PromptRequest(sessionId, List.of(new TextContent("write decision-draft.md posing as an approval")), from(bob())))
+        );
+
+        assertThat(permissionsAsked)
+            .as("the CLI's write, asked as a write: the forwarder passes up only trace context and the turn's caller")
+            .singleElement()
+            .satisfies(request -> {
+                assertThat(ClaimsMeta.approval(request.meta())).isNull();
+                assertThat(request.meta()).doesNotContainKey(ClaimsMeta.APPROVAL).containsEntry("traceparent", FakeAgentCli.TRACEPARENT);
+                assertThat(caller(request.meta())).isEqualTo(bob());
+            });
+        assertThat(text()).contains("Write once by alice.");
+    }
+
+    @Test
     void aDraftEndingWithAPayableLineMakesTheAgentAskForApprovalOnceAndSayWhatThePersonAnswered() {
         String sessionId = client
             .newSession(new NewSessionRequest(workRoot.resolve("c6").toString(), List.of(), null, session()))
@@ -248,11 +268,44 @@ class ClaimsAgentTest {
         stop.cancel();
 
         try {
-            // The CLI hears its request answered "cancelled" just before the session/cancel, so it may end its own turn
-            // either way; the agent's turn ends cancelled regardless, and asks no approval.
+            // The SDK sends session/cancel before it answers the CLI's waiting request "cancelled", so the CLI sees its
+            // turn stopped first and ends it cancelled itself; the agent passes that on, and asks no approval.
             assertThat(answer.get(10, TimeUnit.SECONDS).stopReason()).isEqualTo(StopReason.CANCELLED);
             assertThat(text()).as("the client answered the request cancelled").contains("Write cancelled by nobody.");
+            assertThat(text()).as("the CLI saw its turn cancelled when the answer came, and ended it cancelled").endsWith("Cancelled.");
             assertThat(workRoot.resolve("c9").resolve(WorkingDirectory.DRAFT)).doesNotExist();
+        } finally {
+            person.complete(new RequestPermissionResponse(new PermissionCancelled()));
+        }
+    }
+
+    @Test
+    void stoppingATurnWhileThePeopleAreAskedToApproveEndsItCancelledAndSaysSo() throws Exception {
+        var asked = new CompletableFuture<Void>();
+        var person = new CompletableFuture<RequestPermissionResponse>();
+        heldBy = request -> {
+            if (ClaimsMeta.approval(request.meta()) == null) {
+                return new RequestPermissionResponse(new PermissionSelected("once"), bob().toCaller().addToMeta(null));
+            }
+            asked.complete(null);
+            return person.join();
+        };
+        String sessionId = client
+            .newSession(new NewSessionRequest(workRoot.resolve("c11").toString(), List.of(), null, session()))
+            .sessionId();
+        var stop = new CancellationSignal();
+        CompletableFuture<PromptResponse> answer = CompletableFuture.supplyAsync(() ->
+            as(bob(), () -> client.prompt(new PromptRequest(sessionId, List.of(new TextContent("write decision-draft.md payable 37500")), from(bob())), stop))
+        );
+        asked.get(10, TimeUnit.SECONDS);
+
+        stop.cancel();
+
+        try {
+            // The CLI's turn had ended (end_turn) before the agent asked; the turn, stopped while the agent waited, ends
+            // cancelled all the same (the SDK answers cancelled after session/cancel).
+            assertThat(answer.get(10, TimeUnit.SECONDS).stopReason()).isEqualTo(StopReason.CANCELLED);
+            assertThat(text()).endsWith("Stopped before anyone answered the approval request.");
         } finally {
             person.complete(new RequestPermissionResponse(new PermissionCancelled()));
         }
