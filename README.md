@@ -111,10 +111,15 @@ operator's own CLI settings kept out, and the CLI asking before it acts.
   project's `CLAUDE.md`) do not apply.
 - **Codex** needs `codex` on the `PATH` and its login (`codex login`, a ChatGPT sign-in will do); the model is your
   account's default. Codex keeps most of your own configuration out, but your global `~/.codex/AGENTS.md` and your
-  exec-policy rules still apply. Codex writes the draft with `apply_patch`, whose request names the file and its
-  content, so the app can check it. One limit for now: asked to ask before acting, Codex asks before every shell
-  command, even one that only reads a file, and the app refuses every command it cannot check, so Codex answers
-  without reading the claim's files. Stop, the draft and the approval work as with Claude Code.
+  exec-policy rules still apply. Codex runs in its read-only sandbox. It reads files without asking, inside the
+  conversation's directory or anywhere else on disk it can reach: a known limit, not something the app checks. Every
+  write is asked first (the app allows only the decision draft) or blocked, and so is network access. Codex writes
+  the draft with `apply_patch`, whose request names the file and its content, so the app can check it. Stop, the
+  draft and the approval work as with Claude Code.
+
+Claude Code and Codex are the two CLIs this app supports. CLIs that speak ACP natively, such as Grok or GitHub
+Copilot, are not supported by this app today: Agent Client has no verified mapping of the three settings above for
+them.
 
 ## Same code, three frameworks
 
@@ -307,9 +312,9 @@ This is a sample, not a claims system.
 
 - **No filesystem isolation.** The working directory decides which files are handed to the agent; it does not stop
   the CLI reading elsewhere: with Claude Code's adapter in auto mode it read a file outside it without asking, and
-  Codex runs the commands it considers read-only (`cat`, `ls`, `rg`) without asking, wherever they read. The server
-  allows only the one draft write, by path; it does not follow symlinks or analyse shell commands, and it refuses
-  every request it does not recognize.
+  Codex reads any file it can reach without asking (its read-only sandbox); it cannot write or reach the network
+  without approval. The server allows only the one draft write, by path; it does not follow symlinks or analyse
+  shell commands, and it refuses every request it does not recognize.
 - **Conversations live in memory.** Restarting the app ends them; the `Conversation` rows stay as a record.
 - **One agent process per conversation**, started on demand, and no limit on how many.
 - **Synthetic data only.**
