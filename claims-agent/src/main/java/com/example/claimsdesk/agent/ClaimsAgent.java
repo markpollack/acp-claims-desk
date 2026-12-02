@@ -347,7 +347,8 @@ public class ClaimsAgent implements AutoCloseable {
         "clause 2.1", and name the files you used. Say what is missing when the evidence does not settle a question. \
         Your answers are shown as Markdown: use short paragraphs, headings, bulleted lists and bold, and no tables. \
         When asked to draft the decision, write it to %s in the working directory, as one whole file, with your \
-        file-writing tool rather than a shell command, and to no other file; writing asks the adjuster's permission. End the draft with one line of its own, "Payable: " and \
+        file-writing tool rather than a shell command, and to no other file; writing asks the adjuster's permission. \
+        To change the decision draft, replace it in one write; never delete it. End the draft with one line of its own, "Payable: " and \
         the amount you recommend paying in whole dollars, digits only, no $ sign or commas (for example \
         "Payable: 37500"). The claims service computes the most the policy pays on this claim: $%s, the amount \
         claimed less the deductible, within the limit for its peril. Propose that amount unless the evidence gives a \
