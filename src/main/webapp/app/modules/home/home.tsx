@@ -32,7 +32,7 @@ const DeskHome = ({ account, supervisor }: { account: any; supervisor: boolean }
   }, []);
 
   // A request asked or settled changes what the claims wait on.
-  const needsKey = needsYou.map(n => n.requestId).join(',');
+  const needsKey = needsYou.map((n: NeedsYou) => n.requestId).join(',');
   const lastNeedsKeyRef = useRef(needsKey);
   useEffect(() => {
     if (lastNeedsKeyRef.current !== needsKey) refresh();

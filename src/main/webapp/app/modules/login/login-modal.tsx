@@ -24,7 +24,7 @@ const LoginModal = (props: ILoginModalProps) => {
 
   const { loginError, handleClose } = props;
 
-  const handleLoginSubmit = e => {
+  const handleLoginSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     handleSubmit(login)(e);
   };
 

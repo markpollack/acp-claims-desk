@@ -1,7 +1,9 @@
 /* eslint no-console: off */
-export default () => next => action => {
+import { Middleware } from '@reduxjs/toolkit';
+
+const loggerMiddleware: Middleware = () => next => (action: unknown) => {
   if (DEVELOPMENT) {
-    const { type, payload, meta, error } = action;
+    const { type, payload, meta, error } = action as { type: string; payload?: unknown; meta?: unknown; error?: unknown };
 
     console.groupCollapsed(type);
     console.log('Payload:', payload);
@@ -14,3 +16,5 @@ export default () => next => action => {
 
   return next(action);
 };
+
+export default loggerMiddleware;

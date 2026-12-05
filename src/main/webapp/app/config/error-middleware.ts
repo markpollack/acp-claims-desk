@@ -1,4 +1,10 @@
-const getErrorMessage = errorData => {
+import { Middleware } from '@reduxjs/toolkit';
+
+type FieldError = { field?: string; objectName?: string; message?: string };
+type ErrorData = { message?: string; fieldErrors?: FieldError[] };
+type ActionWithError = { type: string; error?: { message?: string; response?: { data?: ErrorData } } };
+
+const getErrorMessage = (errorData: ErrorData) => {
   let { message } = errorData;
   if (errorData.fieldErrors) {
     errorData.fieldErrors.forEach(fErr => {
@@ -8,16 +14,16 @@ const getErrorMessage = errorData => {
   return message;
 };
 
-export default () => next => action => {
+const errorMiddleware: Middleware = () => next => (action: unknown) => {
   /**
    *
    * The error middleware serves to log error messages from dispatch
    * It need not run in production
    */
   if (DEVELOPMENT) {
-    const { error } = action;
+    const { type, error } = action as ActionWithError;
     if (error) {
-      console.error(`${action.type} caught at middleware with reason: ${JSON.stringify(error.message)}.`);
+      console.error(`${type} caught at middleware with reason: ${JSON.stringify(error.message)}.`);
       if (error.response?.data) {
         const message = getErrorMessage(error.response.data);
         console.error(`Actual cause: ${message}`);
@@ -27,3 +33,5 @@ export default () => next => action => {
   // Dispatch initial action
   return next(action);
 };
+
+export default errorMiddleware;

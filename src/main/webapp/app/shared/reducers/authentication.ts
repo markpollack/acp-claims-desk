@@ -47,7 +47,7 @@ export const authenticate = createAsyncThunk(
   },
 );
 
-export const login: (username: string, password: string, rememberMe?: boolean) => AppThunk =
+export const login: (username: string, password: string, rememberMe?: boolean) => AppThunk<Promise<void>> =
   (username, password, rememberMe = false) =>
   async dispatch => {
     const result = await dispatch(authenticate({ username, password, rememberMe }));
@@ -78,11 +78,13 @@ export const logout: () => AppThunk = () => dispatch => {
   dispatch(logoutSession());
 };
 
-export const clearAuthentication = messageKey => dispatch => {
-  clearAuthToken();
-  dispatch(authError(messageKey));
-  dispatch(clearAuth());
-};
+export const clearAuthentication =
+  (messageKey: string): AppThunk =>
+  dispatch => {
+    clearAuthToken();
+    dispatch(authError(messageKey));
+    dispatch(clearAuth());
+  };
 
 export const AuthenticationSlice = createSlice({
   name: 'authentication',

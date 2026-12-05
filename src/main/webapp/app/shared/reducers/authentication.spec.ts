@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Storage } from 'react-jhipster';
 
-import { configureStore, createReducer } from '@reduxjs/toolkit';
+import { type UnknownAction, configureStore, createReducer } from '@reduxjs/toolkit';
 import axios from 'axios';
 
 import { AUTHENTICATION_TOKEN_KEY } from 'app/shared/jhipster/constants';
@@ -19,7 +19,7 @@ import authentication, {
 } from 'app/shared/reducers/authentication';
 
 describe('Authentication reducer tests', () => {
-  function isAccountEmpty(state): boolean {
+  function isAccountEmpty(state: { account: object }): boolean {
     return Object.keys(state.account).length === 0;
   }
 
@@ -150,16 +150,16 @@ describe('Authentication reducer tests', () => {
   });
 
   describe('Actions', () => {
-    let store;
+    // A store whose state is every action dispatched to it.
+    const recordingStore = () => configureStore({ reducer: (state: UnknownAction[] = [], action: UnknownAction) => [...state, action] });
+    let store: ReturnType<typeof recordingStore>;
 
     const resolvedObject = { value: 'whatever' };
     const getState = vi.fn();
     const dispatch = vi.fn();
     const extra = {};
     beforeEach(() => {
-      store = configureStore({
-        reducer: (state = [], action) => [...state, action],
-      });
+      store = recordingStore();
       axios.get = vi.fn().mockResolvedValue(resolvedObject);
     });
 
@@ -175,13 +175,13 @@ describe('Authentication reducer tests', () => {
       expect(getAccount.fulfilled.match(result)).toBe(true);
     });
 
-    it('dispatches LOGOUT actions', async () => {
-      await store.dispatch(logout());
+    it('dispatches LOGOUT actions', () => {
+      store.dispatch(logout());
       expect(store.getState()).toEqual([expect.any(Object), expect.objectContaining(logoutSession())]);
     });
 
-    it('dispatches CLEAR_AUTH actions', async () => {
-      await store.dispatch(clearAuthentication('message'));
+    it('dispatches CLEAR_AUTH actions', () => {
+      store.dispatch(clearAuthentication('message'));
       expect(store.getState()).toEqual([expect.any(Object), expect.objectContaining(authError('message')), clearAuth()]);
     });
 
@@ -201,14 +201,13 @@ describe('Authentication reducer tests', () => {
     });
   });
   describe('clearAuthToken', () => {
-    let store;
     const reducer = createReducer({ authentication: { account: { langKey: 'en' } } }, builder => {
       builder.addDefaultCase(() => {});
     });
+    const makeStore = () => configureStore({ reducer });
+    let store: ReturnType<typeof makeStore>;
     beforeEach(() => {
-      store = configureStore({
-        reducer,
-      });
+      store = makeStore();
     });
     it('clears the session token on clearAuthToken', async () => {
       const loginResponse = { headers: { authorization: 'Bearer TestToken' } };

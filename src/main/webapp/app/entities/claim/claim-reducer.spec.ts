@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { configureStore } from '@reduxjs/toolkit';
+import { type UnknownAction, configureStore } from '@reduxjs/toolkit';
 import axios from 'axios';
 
 import { IClaim, defaultValue } from 'app/shared/model/claim.model';
@@ -18,7 +18,7 @@ describe('Entities reducer tests', () => {
     updateSuccess: false,
   };
 
-  function testInitialState(state) {
+  function testInitialState(state: EntityState<IClaim>) {
     expect(state).toMatchObject({
       loading: false,
       errorMessage: null,
@@ -29,7 +29,7 @@ describe('Entities reducer tests', () => {
     expect(state.entity).toEqual(defaultValue);
   }
 
-  function testMultipleTypes(types, payload, testFunction, error?) {
+  function testMultipleTypes(types: string[], payload: unknown, testFunction: (state: EntityState<IClaim>) => void, error?: unknown) {
     types.forEach(e => {
       testFunction(reducer(undefined, { type: e, payload, error }));
     });
@@ -109,16 +109,16 @@ describe('Entities reducer tests', () => {
   });
 
   describe('Actions', () => {
-    let store;
+    // A store whose state is every action dispatched to it.
+    const recordingStore = () => configureStore({ reducer: (state: UnknownAction[] = [], action: UnknownAction) => [...state, action] });
+    let store: ReturnType<typeof recordingStore>;
 
     const resolvedObject = { value: 'whatever' };
     const getState = vi.fn();
     const dispatch = vi.fn();
     const extra = {};
     beforeEach(() => {
-      store = configureStore({
-        reducer: (state = [], action) => [...state, action],
-      });
+      store = recordingStore();
       axios.get = vi.fn().mockResolvedValue(resolvedObject);
     });
 
@@ -148,8 +148,8 @@ describe('Entities reducer tests', () => {
       expect(getEntity.fulfilled.match(result)).toBe(true);
     });
 
-    it('dispatches RESET actions', async () => {
-      await store.dispatch(reset());
+    it('dispatches RESET actions', () => {
+      store.dispatch(reset());
       expect(store.getState()).toEqual([expect.any(Object), expect.objectContaining(reset())]);
     });
   });

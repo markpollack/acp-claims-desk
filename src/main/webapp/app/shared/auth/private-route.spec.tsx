@@ -13,7 +13,7 @@ import PrivateRoute, { hasAnyAuthority } from './private-route';
 const TestComp = () => <div>Test</div>;
 
 describe('private-route component', () => {
-  const wrapper = (Elem: React.JSX.Element, authentication) => {
+  const wrapper = (Elem: React.JSX.Element, authentication: Record<string, unknown>) => {
     const store = configureStore({
       reducer: {
         authentication: () => authentication,

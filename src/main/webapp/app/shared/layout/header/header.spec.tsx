@@ -14,7 +14,7 @@ import Header from './header';
 vi.mock('app/shared/util/event-stream', () => ({ openEventStream: vi.fn(() => Promise.resolve()) }));
 
 describe('Header', () => {
-  let mountedWrapper;
+  let mountedWrapper: string | undefined;
   const userProps = { isAuthenticated: true };
   const guestProps = { isAuthenticated: false };
 

@@ -8,7 +8,6 @@
     "emitDecoratorMetadata": true,
     "experimentalDecorators": true,
     "removeComments": false,
-    "noImplicitAny": false,
     "rootDir": "./src/main/webapp/app",
     "outDir": "target/classes/static/app",
     "lib": ["dom", "es2024"],

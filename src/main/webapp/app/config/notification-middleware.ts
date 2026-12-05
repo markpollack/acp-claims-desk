@@ -1,3 +1,4 @@
+import { Middleware, UnknownAction } from '@reduxjs/toolkit';
 import { isAxiosError } from 'axios';
 import { toast } from 'react-toastify';
 
@@ -24,7 +25,10 @@ const getFieldErrorsToasts = (fieldErrors: FieldErrorVM[]): ToastMessage[] =>
     return { message: `Error on field "${fieldName}"` };
   });
 
-export default () => next => action => {
+type NotifiedAction = UnknownAction & { error?: Error; payload?: { headers?: Record<string, unknown> } };
+
+const notificationMiddleware: Middleware = () => next => (received: unknown) => {
+  const action = received as NotifiedAction;
   const { error, payload } = action;
 
   /**
@@ -82,3 +86,5 @@ export default () => next => action => {
 
   return next(action);
 };
+
+export default notificationMiddleware;
