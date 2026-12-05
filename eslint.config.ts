@@ -2,6 +2,7 @@ import eslint from '@eslint/js';
 import react from '@eslint-react/eslint-plugin';
 import { defineConfig } from 'eslint/config';
 import prettier from 'eslint-plugin-prettier/recommended';
+import sonarjs from 'eslint-plugin-sonarjs';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 // jhipster-needle-eslint-add-import - JHipster will add additional import here
@@ -26,6 +27,7 @@ export default defineConfig(
   {
     files: ['src/main/webapp/**/*.{ts,tsx}'],
     extends: [...tseslint.configs.recommendedTypeChecked, react.configs['recommended-type-checked']],
+    plugins: { sonarjs },
     languageOptions: {
       globals: {
         ...globals.browser,
@@ -80,7 +82,8 @@ export default defineConfig(
       'prefer-const': 'error',
       'object-shorthand': ['error', 'always', { avoidExplicitReturnArrows: true }],
       'default-case': 'error',
-      complexity: ['warn', 40],
+      complexity: ['error', { max: 15, variant: 'classic' }],
+      'sonarjs/cognitive-complexity': ['error', 15],
       'no-invalid-this': 'off',
     },
   },

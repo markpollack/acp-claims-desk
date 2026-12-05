@@ -1,0 +1,33 @@
+{
+  "src/main/webapp/app/config/notification-middleware.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/main/webapp/app/entities/claim/claim-detail.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/main/webapp/app/entities/claim/workspace/conversation.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/main/webapp/app/entities/claim/workspace/thread-view.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/main/webapp/app/entities/claim/workspace/thread.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  }
+}
