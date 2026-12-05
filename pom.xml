@@ -243,6 +243,19 @@
                             <npmInheritsProxyConfigFromMaven>false</npmInheritsProxyConfigFromMaven>
                         </configuration>
                     </execution>
+                    <!-- The client's checks, in the test phase: type check, lint, then the Vitest suite with coverage.
+                         -DskipTests skips them with the Java tests. -->
+                    <execution>
+                        <id>webapp test</id>
+                        <goals>
+                            <goal>npm</goal>
+                        </goals>
+                        <phase>test</phase>
+                        <configuration>
+                            <arguments>run webapp:test</arguments>
+                            <npmInheritsProxyConfigFromMaven>false</npmInheritsProxyConfigFromMaven>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
         </plugins>
