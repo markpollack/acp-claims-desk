@@ -6,6 +6,7 @@ import axios from 'axios';
 import { type IClaim } from 'app/shared/model/claim.model';
 import { type IClaimNote } from 'app/shared/model/claim-note.model';
 import { type StreamEvent, openEventStream } from 'app/shared/util/event-stream';
+import { httpStatus } from 'app/shared/util/http-error';
 
 import { ApprovalDock } from './approval-dock';
 import { andList } from './claim-words';
@@ -153,7 +154,7 @@ export const Conversation = ({
       if (controller.signal.aborted) return;
       setStatus('failed');
       setError(
-        e.response?.status === 403 ? "You can't open this claim's conversation." : 'The conversation did not open. Try again in a moment.',
+        httpStatus(e) === 403 ? "You can't open this claim's conversation." : 'The conversation did not open. Try again in a moment.',
       );
     }
   };
@@ -186,7 +187,7 @@ export const Conversation = ({
       setText('');
       atBottomRef.current = true;
     } catch (e) {
-      const code = e.response?.status;
+      const code = httpStatus(e);
       if (code === 404) setError('The conversation has closed. Reconnect, then send again.');
       else if (code === 403) setError("You can't send messages on this claim.");
       else setError('The message was not sent. Try again.');
@@ -213,7 +214,7 @@ export const Conversation = ({
       await axios.post(`${base}/cancel`);
     } catch (e) {
       setStopping(false);
-      const code = e.response?.status;
+      const code = httpStatus(e);
       if (code === 404) setError('The conversation has closed. Reconnect, then try again.');
       else if (code === 403) setError("You can't stop the agent on this claim.");
       else setError('The agent was not stopped. Try again.');
@@ -225,7 +226,7 @@ export const Conversation = ({
     try {
       await axios.post(`${base}/permissions/${request.id}`, { allow });
     } catch (e) {
-      const code = e.response?.status;
+      const code = httpStatus(e);
       if (code === 409) setError('That request was already answered, or it has expired.');
       else if (code === 403) setError("You can't answer requests on this claim.");
       else setError('The answer was not sent. Try again.');

@@ -1,4 +1,4 @@
-import { openEventStream, parseEvents } from './event-stream';
+import { type StreamEvent, openEventStream, parseEvents } from './event-stream';
 
 describe('parseEvents', () => {
   it('splits complete events and keeps the unfinished rest', () => {
@@ -36,7 +36,7 @@ describe('openEventStream', () => {
 
   it('delivers events, then reports a stream that fails', async () => {
     respond(streamOf(['event:message\ndata:{"text":"Hi"}\n\n'], new Error('network down')));
-    const events = [];
+    const events: StreamEvent[] = [];
     const onError = vi.fn();
     await openEventStream('api/x/events', e => events.push(e), onError, new AbortController().signal);
     await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(1));

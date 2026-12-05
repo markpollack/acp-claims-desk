@@ -4,6 +4,7 @@ import { Alert, Button, Form, InputGroup } from 'react-bootstrap';
 import axios from 'axios';
 
 import { type IClaim } from 'app/shared/model/claim.model';
+import { httpReason, httpStatus } from 'app/shared/util/http-error';
 
 import { EVIDENCE_KIND_WORDS, PERIL_LIMIT_WORDS, displayName, initial, money } from './claim-words';
 import { type Person } from './thread';
@@ -115,8 +116,8 @@ export const RecordApproval = ({ claimId, onDecided }: { claimId: string | numbe
       setAmount('');
       onDecided();
     } catch (e) {
-      const status = e.response?.status;
-      const reason = typeof e.response?.data === 'string' ? e.response.data : e.message;
+      const status = httpStatus(e);
+      const reason = httpReason(e);
       setError(status === 403 ? 'Refused: this amount is above your approval limit. The supervisor approves.' : `Not approved: ${reason}`);
     }
   };

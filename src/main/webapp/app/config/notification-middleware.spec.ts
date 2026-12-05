@@ -3,13 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configureStore } from '@reduxjs/toolkit';
 import { toast } from 'react-toastify';
 
-import {
-  INVALID_PASSWORD_TYPE,
-  MESSAGE_ALERT_HEADER_NAME,
-  MESSAGE_ERROR_HEADER_NAME,
-  MESSAGE_PARAM_HEADER_NAME,
-} from 'app/shared/jhipster/constants';
+import { MESSAGE_ALERT_HEADER_NAME, MESSAGE_ERROR_HEADER_NAME, MESSAGE_PARAM_HEADER_NAME } from 'app/shared/jhipster/constants';
 import { ProblemWithMessageType } from 'app/shared/jhipster/problem-details';
+
+// The problem type the backend sends for a wrong password. The app defines no constant for it.
+const INVALID_PASSWORD_TYPE = 'https://www.jhipster.tech/problem/invalid-password';
 
 import notificationMiddleware from './notification-middleware';
 
@@ -174,7 +172,7 @@ describe('Notification Middleware', () => {
     store = makeStore();
     vi.clearAllMocks();
     // ignore console errors
-    vi.spyOn(globalThis.console, 'error').mockImplementation();
+    vi.spyOn(globalThis.console, 'error').mockImplementation(() => undefined);
   });
 
   afterEach(() => {
