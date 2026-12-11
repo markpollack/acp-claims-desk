@@ -4,7 +4,7 @@ A small insurance claims application, the PetClinic for the [ACP Java SDK](https
 an adjuster's desk where chat with an agent is central. The same app runs on Spring Boot, Quarkus and Micronaut.
 
 Built on **ACP Java SDK 0.84.0** and **Agent Client 0.91.0** (their snapshots from Maven Central's snapshot
-repository) ·
+repository; see [which revision builds](#which-revision-builds)) ·
 [SDK documentation](https://lab.pollack.ai/docs/acp-java-sdk) ·
 [Tutorial](https://lab.pollack.ai/docs/acp-java-sdk/tutorial) ·
 [ACP inside your application (in-process)](https://lab.pollack.ai/docs/acp-java-sdk/tutorial/42-in-process)
@@ -42,6 +42,23 @@ started from a JHipster 9.4.0 generation; what is left is sign-in, home, the cla
 conversation, the bell and the approval.
 
 ## Run it
+
+### Which revision builds
+
+`main` needs the ACP Java SDK 0.84.0 and Agent Client 0.91.0 snapshots from Maven Central's snapshot repository.
+They are not being republished there, and Maven Central removes old snapshots, so a fresh clone of `main` may stop
+building. Later revisions may need access to a Maven repository that is not public.
+
+The last revision built only from releases on Maven Central is
+[`907fd3a`](https://github.com/markpollack/acp-claims-desk/tree/907fd3a) (ACP Java SDK 0.83.0, Agent Client 0.90.0).
+It runs the same way, with these known limitations compared with `main`:
+
+- **Stop during a pending approval.** Pressing Stop while a supervisor approval is pending ends the turn as if no one
+  had answered ("No one answered the approval request.") instead of as stopped.
+- **A second person's `@agent`.** When someone other than the conversation's starter asks the agent, the turn fails
+  with "Resource not found".
+- **Client checks.** `./mvnw verify` does not run the React client's tests (run `./npmw test`), and the client has no
+  type check or enforced coverage and complexity limits.
 
 You need:
 
